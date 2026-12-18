@@ -1,0 +1,43 @@
+services:
+  - type: web
+    name: girlvcallai
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: DAILY_CALL_LIMIT
+        value: "11"
+      - key: COOLDOWN_HOURS
+        value: "24"
+      - key: SEARCH_TIMEOUT_MS
+        value: "20000"
+      - key: PAYMENT_AMOUNT_INR
+        value: "99"
+      - key: APP_BASE_URL
+        sync: false
+      - key: UPI_GATEWAY_URL
+        sync: false
+      - key: UPI_GATEWAY_API_KEY
+        sync: false
+      - key: UPI_GATEWAY_API_SECRET
+        sync: false
+      - key: UPI_GATEWAY_WEBHOOK_SECRET
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_FROM_NUMBER
+        sync: false
+      - key: TURN_URL
+        sync: false
+      - key: TURN_USERNAME
+        sync: false
+      - key: TURN_CREDENTIAL
+        sync: false

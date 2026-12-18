@@ -1,0 +1,21 @@
+{
+  "name": "lumicall-pwa",
+  "version": "1.0.0",
+  "description": "Chrome-installable PWA for live random 1-on-1 video calls with ₹99 access pass, video ad interstitials, and private daily cooldown.",
+  "type": "commonjs",
+  "main": "server/index.js",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "gen-icons": "node scripts/generate-icons.js",
+    "test": "node scripts/verify-backend.js",
+    "audit": "npm audit --audit-level=moderate"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "ws": "^8.18.0"
+  }
+}

@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#e11d48">
+  <meta name="description"
+    content="GirlVcallAI — Private, encrypted 1-on-1 live random video calls directly from Chrome.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>GirlVcallAI — Live Girls Video Chat</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+
+<body>
+  <div id="sr-announcer" class="visually-hidden" aria-live="polite"></div>
+
+  <!-- Top Navigation Bar (hidden during fullscreen video call) -->
+  <header id="app-header" class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <img src="/icons/icon-192.png" alt="" class="brand-logo" width="34" height="34">
+        <div>
+          <span class="brand-name">GirlVcallAI</span>
+          <span class="brand-tag">Direct Chrome App</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="header-install-btn" type="button" class="btn btn-outline btn-sm">
+          Install App
+        </button>
+        <button id="logout-btn" type="button" class="btn btn-ghost btn-sm" hidden>
+          Sign out
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="app-main" class="app-main">
+    <!-- Loading splash while checking session -->
+    <section id="view-loading" class="view view-center" aria-label="Loading">
+      <div class="loader-ring" aria-hidden="true"></div>
+      <p class="muted-text">Preparing secure session…</p>
+    </section>
+
+    <!-- VIEW 1: Trustworthy Auth (Sign In & Sign Up) -->
+    <section id="view-auth" class="view auth-view" hidden aria-labelledby="auth-heading">
+      <div class="auth-shell">
+        <div class="auth-card">
+          <div class="auth-card-head">
+            <span class="verified-pill">
+              <span class="dot-live" aria-hidden="true"></span>
+              Live Video
+            </span>
+            <h1 id="auth-heading" class="auth-title">Welcome to GirlVcallAI</h1>
+            <p class="auth-subtitle">1-on-1 live video with Girls.</p>
+          </div>
+
+          <div class="auth-tabs" role="tablist" aria-label="Account access">
+            <button id="tab-login" type="button" role="tab" aria-selected="true" aria-controls="panel-login"
+              class="auth-tab is-active">
+              Sign in
+            </button>
+            <button id="tab-signup" type="button" role="tab" aria-selected="false" aria-controls="panel-signup"
+              class="auth-tab">
+              Create account
+            </button>
+          </div>
+
+          <div id="auth-server-error" class="server-alert" role="alert" hidden></div>
+
+          <!-- Sign In Form -->
+          <div id="panel-login" role="tabpanel" aria-labelledby="tab-login">
+            <form id="login-form" class="auth-form" novalidate>
+              <div class="field">
+                <label for="login-phone">Mobile number</label>
+                <span id="login-phone-hint" class="hint">10-digit mobile number (e.g. 9876543210 or
+                  +919876543210)</span>
+                <input type="tel" id="login-phone" name="phone" inputmode="tel" autocomplete="username"
+                  spellcheck="false" autocapitalize="none" enterkeyhint="next" required
+                  pattern="^(\+?91[\s\-]?)?[6-9]\d{9}$|^\+[1-9]\d{7,14}$" placeholder="e.g. 9876543210"
+                  aria-describedby="login-phone-hint" data-error="login-phone-error">
+                <div id="login-phone-error" class="error-msg">
+                  <span role="img" aria-label="Error">❌</span> Enter a valid 10-digit mobile number.
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="login-password">Password</label>
+                <div class="password-wrap">
+                  <input type="password" id="login-password" name="password" autocomplete="current-password"
+                    enterkeyhint="done" required minlength="8" data-error="login-password-error">
+                  <button type="button" class="toggle-pw-btn" data-toggle-pw="login-password" aria-label="Show password"
+                    aria-pressed="false">
+                    Show
+                  </button>
+                </div>
+                <div id="login-password-error" class="error-msg">
+                  <span role="img" aria-label="Error">❌</span> Please enter your password (at least 8 characters).
+                </div>
+              </div>
+
+              <button id="login-submit-btn" type="submit" class="btn btn-primary btn-block">
+                Sign in
+              </button>
+            </form>
+          </div>
+
+          <!-- Sign Up Form -->
+          <div id="panel-signup" role="tabpanel" aria-labelledby="tab-signup" hidden>
+            <form id="signup-form" class="auth-form" novalidate>
+              <div class="field">
+                <label for="signup-name">Full name</label>
+                <span id="signup-name-hint" class="hint">Shown to your video call match</span>
+                <input type="text" id="signup-name" name="fullName" autocomplete="name" enterkeyhint="next" required
+                  minlength="2" maxlength="80" aria-describedby="signup-name-hint" data-error="signup-name-error">
+                <div id="signup-name-error" class="error-msg">
+                  <span role="img" aria-label="Error">❌</span> Please enter your name (at least 2 characters).
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="signup-phone">Mobile number</label>
+                <span id="signup-phone-hint" class="hint">Verify with a 6-digit SMS code (e.g. 9876543210)</span>
+                <div class="phone-row">
+                  <input type="tel" id="signup-phone" name="phone" inputmode="tel" autocomplete="tel" spellcheck="false"
+                    autocapitalize="none" enterkeyhint="next" required
+                    pattern="^(\+?91[\s\-]?)?[6-9]\d{9}$|^\+[1-9]\d{7,14}$" placeholder="e.g. 9876543210"
+                    aria-describedby="signup-phone-hint" data-error="signup-phone-error">
+                  <button id="send-otp-btn" type="button" class="btn btn-secondary btn-sm phone-otp-btn">
+                    Send OTP
+                  </button>
+                </div>
+                <span id="phone-verified-badge" class="verified-inline-badge" hidden>✓ Mobile number verified</span>
+                <div id="signup-phone-error" class="error-msg">
+                  <span role="img" aria-label="Error">❌</span> Enter a valid 10-digit mobile number.
+                </div>
+              </div>
+
+              <div id="otp-verify-group" class="field otp-box" hidden>
+                <label for="signup-otp">Verification code</label>
+                <span id="signup-otp-hint" class="hint">Enter the 6-digit code sent to your mobile.</span>
+                <p id="demo-otp-hint" class="otp-demo-note" hidden></p>
+                <div class="phone-row">
+                  <input type="text" id="signup-otp" name="otp" inputmode="numeric" autocomplete="one-time-code"
+                    pattern="\d{6}" maxlength="6" placeholder="123456" aria-describedby="signup-otp-hint"
+                    data-error="signup-otp-error">
+                  <button id="verify-otp-btn" type="button" class="btn btn-primary btn-sm phone-otp-btn">
+                    Verify OTP
+                  </button>
+                </div>
+                <div id="signup-otp-error" class="error-msg">
+                  <span role="img" aria-label="Error">❌</span> Enter the 6-digit verification code.
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="signup-password">New password</label>
+                <ul id="signup-password-rules" class="rules-list">
+                  <li>At least 8 characters</li>
+                  <li>Uppercase &amp; lowercase letter</li>
+                  <li>One number &amp; one symbol</li>
+                </ul>
+                <div class="password-wrap">
+                  <input type="password" id="signup-password" name="password" autocomplete="new-password"
+                    enterkeyhint="next" required minlength="8" pattern="(?=.*\d)(?=.*[a-z])(?=.*[A-Z])(?=.*[\W_]).{8,}"
+                    aria-describedby="signup-password-rules" data-error="signup-password-error">
+                  <button type="button" class="toggle-pw-btn" data-toggle-pw="signup-password"
+                    aria-label="Show password" aria-pressed="false">
+                    Show
+                  </button>
+                </div>
+                <div id="signup-password-error" class="error-msg">
+                  <span role="img" aria-label="Error">❌</span> Password doesn't meet all the requirements listed above.
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="signup-gender">I am</label>
+                <select id="signup-gender" name="gender" required data-error="signup-gender-error">
+                  <option value="">Select gender</option>
+                  <option value="male">Male</option>
+                  <option value="female">Female</option>
+                  <option value="other">Other</option>
+                </select>
+                <div id="signup-gender-error" class="error-msg">
+                  <span role="img" aria-label="Error">❌</span> Please select an option.
+                </div>
+              </div>
+
+              <div class="field checkbox-field">
+                <label class="checkbox-label" for="signup-adult">
+                  <input type="checkbox" id="signup-adult" name="isAdult" required data-error="signup-adult-error">
+                  <span>
+                    I confirm I am 18+ years old and agree to the
+                    <button type="button" class="link-btn terms-inline-link" data-open-dialog="dialog-terms">
+                      Terms &amp; Conditions
+                    </button>
+                    &amp; Privacy Policy (including that live calls connect me randomly with strangers — both men and women — and the ₹99 fee supports site maintenance).
+                  </span>
+                </label>
+                <div class="terms-agree-row">
+                  <button type="button" class="btn btn-secondary btn-sm" data-open-dialog="dialog-terms">
+                    Read Full Terms &amp; Conditions
+                  </button>
+                </div>
+                <div id="signup-adult-error" class="error-msg">
+                  <span role="img" aria-label="Error">❌</span> You must confirm you are 18+ and agree to the Terms &amp; Conditions.
+                </div>
+              </div>
+
+              <button id="signup-submit-btn" type="submit" class="btn btn-primary btn-block">
+                Create account
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <!-- Trust & Download Bar Placed Beneath Form -->
+        <aside class="trust-panel" aria-label="Trust and safety assurances">
+          <div class="trust-install-banner">
+            <div>
+              <strong>Download App Directly from Chrome</strong>
+              <p class="muted-text">Install to your phone or desktop home screen in 1 tap — no Play Store required.</p>
+            </div>
+            <button id="auth-install-btn" type="button" class="btn btn-secondary btn-sm">
+              Download App
+            </button>
+          </div>
+
+          <div class="trust-grid">
+            <div class="trust-item">
+              <span class="trust-icon" aria-hidden="true">🔒</span>
+              <div>
+                <strong>Encrypted WebRTC</strong>
+                <span>Peer-to-peer video calls are never recorded or stored.</span>
+              </div>
+            </div>
+            <div class="trust-item">
+              <span class="trust-icon" aria-hidden="true">🛡️</span>
+              <div>
+                <strong>18+ Verified &amp; Moderated</strong>
+                <span>One-tap report &amp; instant disconnect keeps calls respectful.</span>
+              </div>
+            </div>
+            <div class="trust-item">
+              <span class="trust-icon" aria-hidden="true">💳</span>
+              <div>
+                <strong>Transparent ₹99 Access</strong>
+                <span>Protected UPI &amp; Card checkout with zero hidden charges.</span>
+              </div>
+            </div>
+            <div class="trust-item">
+              <span class="trust-icon" aria-hidden="true">⚡</span>
+              <div>
+                <strong>Instant Random Match</strong>
+                <span>Connect live with verified online users in seconds.</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="legal-links">
+            <button type="button" class="link-btn" data-open-dialog="dialog-privacy">Privacy Policy</button>
+            <span aria-hidden="true">•</span>
+            <button type="button" class="link-btn" data-open-dialog="dialog-terms">Terms &amp; Safety</button>
+            <span aria-hidden="true">•</span>
+            <button type="button" class="link-btn" data-open-dialog="dialog-install">Chrome Install Guide</button>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- VIEW 2: ₹99 Payment Gate -->
+    <section id="view-paywall" class="view paywall-view" hidden aria-labelledby="paywall-heading">
+      <div class="paywall-card">
+        <div class="paywall-badge-row">
+          <span class="verified-pill">Verified Member Pass</span>
+          <span id="pay-mode-pill" class="mode-pill" hidden>Sandbox Test Mode</span>
+        </div>
+
+        <h1 id="paywall-heading" class="paywall-title">Unlock Live 1-on-1 Video Calls</h1>
+        <p class="paywall-subtitle">
+          Complete a one-time <strong>₹99</strong> verification pass to enter the live random video call lounge.
+        </p>
+
+        <div class="price-box">
+          <div class="price-main">
+            <span class="currency">₹</span>
+            <span id="pay-amount-display" class="amount">99</span>
+          </div>
+          <span class="price-note">One-time member pass • Instant activation</span>
+        </div>
+
+        <ul class="paywall-perks">
+          <li>Instant random 1-on-1 HD video calls with active users</li>
+          <li>Built-in live text chat, camera flip, and instant Next Person</li>
+          <li>256-bit SSL encrypted UPI, GPay, PhonePe, Paytm &amp; Cards</li>
+          <li>Direct Chrome app experience with zero Play Store redirects</li>
+        </ul>
+
+        <div id="pay-error" class="server-alert" role="alert" hidden></div>
+
+        <button id="pay-now-btn" type="button" class="btn btn-primary btn-lg btn-block">
+          Pay ₹99 &amp; Start Video Calling
+        </button>
+
+        <p class="paywall-terms-note">
+          The ₹99 fee goes toward maintaining servers, bandwidth, and moderation. Matches are random across online strangers (men and women).
+          <button type="button" class="link-btn" data-open-dialog="dialog-terms">Read Terms &amp; Conditions</button>
+        </p>
+
+        <div class="payment-trust-logos" aria-label="Supported payment methods">
+          <span>UPI</span>
+          <span>GPay</span>
+          <span>PhonePe</span>
+          <span>Paytm</span>
+          <span>RuPay / Cards</span>
+        </div>
+
+        <p class="paywall-footnote">
+          Signed in with <strong id="paywall-user-phone"></strong>. Secured checkout verification.
+        </p>
+      </div>
+    </section>
+
+    <!-- VIEW 3: Live Random Video Call Screen -->
+    <section id="view-vcall" class="view vcall-view" hidden aria-label="Live video call">
+      <div class="vcall-stage">
+        <!-- Remote Video Stream -->
+        <video id="remote-video" class="remote-video" autoplay playsinline></video>
+
+        <!-- Local Picture-in-Picture Video -->
+        <div class="local-pip-wrap">
+          <video id="local-video" class="local-video" autoplay muted playsinline></video>
+          <span id="local-pip-label" class="local-pip-label">You</span>
+        </div>
+
+        <!-- Top Status Bar inside Video Call -->
+        <div class="vcall-topbar">
+          <div class="partner-pill">
+            <span id="call-status-dot" class="status-dot"></span>
+            <span id="call-partner-name">GirlVcallAI</span>
+          </div>
+
+          <div class="vcall-top-actions">
+            <button id="vcall-report-btn" type="button" class="icon-pill-btn" hidden aria-label="Report user">
+              Report
+            </button>
+            <button id="vcall-signout-btn" type="button" class="icon-pill-btn" aria-label="Sign out">
+              Sign out
+            </button>
+          </div>
+        </div>
+
+        <!-- Pre-Call Lobby & Searching Overlay -->
+        <div id="vcall-lobby-overlay" class="vcall-overlay">
+          <div class="lobby-card">
+            <div id="lobby-idle-state">
+              <div class="lobby-avatar-ring" aria-hidden="true">🎥</div>
+              <h2 class="lobby-title">Ready to Meet Someone Live?</h2>
+              <p class="lobby-desc">
+                Allow camera and microphone access in Chrome to connect face-to-face with a random online user.
+              </p>
+              <div id="media-warning" class="media-warning" hidden></div>
+              <button id="start-call-btn" type="button" class="btn btn-primary btn-lg btn-block">
+                Start Random Video Call
+              </button>
+            </div>
+
+            <div id="lobby-searching-state" hidden>
+              <div class="radar-spinner" aria-hidden="true">
+                <span></span><span></span>
+              </div>
+              <h2 class="lobby-title">Finding a Random Match…</h2>
+              <p class="lobby-desc">Connecting you with an online user right now.</p>
+              <button id="cancel-search-btn" type="button" class="btn btn-outline">
+                Cancel
+              </button>
+            </div>
+
+            <div id="lobby-no-users-state" hidden>
+              <div class="lobby-avatar-ring" aria-hidden="true">🌙</div>
+              <h2 class="lobby-title">No Users Are Online Right Now</h2>
+              <p id="no-users-message" class="lobby-desc">
+                No users are online right now. Please try again later to meet someone new.
+              </p>
+              <div class="no-users-actions">
+                <button id="retry-search-btn" type="button" class="btn btn-primary btn-block">
+                  Try Again
+                </button>
+                <button id="no-users-back-btn" type="button" class="btn btn-outline btn-block">
+                  Back
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Slide-up Live Chat Drawer -->
+        <aside id="vcall-chat-drawer" class="chat-drawer" hidden aria-label="In-call text chat">
+          <div class="chat-drawer-head">
+            <strong>Live Chat</strong>
+            <button id="close-chat-btn" type="button" class="btn btn-ghost btn-sm">Close</button>
+          </div>
+          <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
+          <form id="chat-form" class="chat-form">
+            <input id="chat-input" type="text" placeholder="Say hello…" maxlength="500" autocomplete="off"
+              aria-label="Chat message">
+            <button type="submit" class="btn btn-primary btn-sm">Send</button>
+          </form>
+        </aside>
+
+        <!-- Bottom Floating Controls -->
+        <div id="vcall-controls" class="vcall-controls" hidden>
+          <button id="btn-toggle-mic" type="button" class="ctrl-btn" aria-pressed="false" title="Mute or unmute mic">
+            <span class="ctrl-icon" aria-hidden="true">🎙️</span>
+            <span class="ctrl-label">Mic</span>
+          </button>
+
+          <button id="btn-toggle-cam" type="button" class="ctrl-btn" aria-pressed="false" title="Turn camera on or off">
+            <span class="ctrl-icon" aria-hidden="true">📷</span>
+            <span class="ctrl-label">Cam</span>
+          </button>
+
+          <button id="btn-flip-cam" type="button" class="ctrl-btn" title="Switch front or back camera">
+            <span class="ctrl-icon" aria-hidden="true">🔄</span>
+            <span class="ctrl-label">Flip</span>
+          </button>
+
+          <button id="btn-toggle-chat" type="button" class="ctrl-btn" aria-pressed="false" title="Toggle chat">
+            <span class="ctrl-icon" aria-hidden="true">💬</span>
+            <span class="ctrl-label">Chat</span>
+          </button>
+
+          <button id="btn-next-partner" type="button" class="ctrl-btn ctrl-next">
+            <span class="ctrl-icon" aria-hidden="true">⏭️</span>
+            <span class="ctrl-label">Next</span>
+          </button>
+
+          <button id="btn-end-call" type="button" class="ctrl-btn ctrl-end">
+            <span class="ctrl-icon" aria-hidden="true">📞</span>
+            <span class="ctrl-label">End</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+
+    <section id="view-cooldown" class="view cooldown-view" hidden aria-labelledby="cooldown-heading">
+      <div class="cooldown-card">
+        <div class="cooldown-icon" aria-hidden="true">⏳</div>
+        <h1 id="cooldown-heading" class="cooldown-title">Today's Video Session Is Complete</h1>
+        <p class="cooldown-desc">
+          To keep our community safe and balanced, your live video call access is resting now.
+          Your next session will unlock automatically when the timer reaches zero.
+        </p>
+
+        <div class="countdown-box" aria-live="polite">
+          <span class="countdown-label">Access restores in</span>
+          <span id="cooldown-timer" class="countdown-value">24:00:00</span>
+        </div>
+
+        <p class="muted-text">
+          You can close Chrome or keep this installed app on your home screen — we'll unlock automatically.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Native Modal Dialogs (closedby="any" + close buttons) -->
+  <dialog id="dialog-install" class="app-dialog" closedby="any" aria-labelledby="dialog-install-title">
+    <div class="dialog-head">
+      <h2 id="dialog-install-title">Install GirlVcallAI from Chrome</h2>
+      <button type="button" class="dialog-close-btn" data-close-dialog aria-label="Close dialog">✕</button>
+    </div>
+    <div class="dialog-body">
+      <p>Install GirlVcallAI directly on your Android or Desktop device:</p>
+      <ol class="guide-steps">
+        <li>Open this site in <strong>Google Chrome</strong>.</li>
+        <li>Tap the <strong>⋮ menu</strong> (top-right corner in Chrome) or the install icon in the address bar.</li>
+        <li>Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
+        <li>Confirm <strong>Install</strong> — GirlVcallAI appears right on your home screen as a native app!</li>
+      </ol>
+      <button id="dialog-trigger-install-btn" type="button" class="btn btn-primary btn-block" hidden>
+        Install Now in Chrome
+      </button>
+    </div>
+  </dialog>
+
+  <dialog id="dialog-privacy" class="app-dialog" closedby="any" aria-labelledby="dialog-privacy-title">
+    <div class="dialog-head">
+      <h2 id="dialog-privacy-title">Privacy &amp; Encryption Policy</h2>
+      <button type="button" class="dialog-close-btn" data-close-dialog aria-label="Close dialog">✕</button>
+    </div>
+    <div class="dialog-body">
+      <p>GirlVcallAI uses end-to-end encrypted WebRTC media streams for live 1-on-1 video and audio. Video calls are
+        peer-to-peer and are never recorded on our servers.</p>
+      <p>Your mobile number and password are securely hashed, and session cookies are HTTP-only. Safety reports are
+        reviewed
+        only to prevent abuse and protect our 18+ community.</p>
+    </div>
+  </dialog>
+
+  <dialog id="dialog-terms" class="app-dialog app-dialog--wide" closedby="any" aria-labelledby="dialog-terms-title">
+    <div class="dialog-head">
+      <div>
+        <h2 id="dialog-terms-title">Terms &amp; Conditions and Community Safety</h2>
+        <span class="muted-text">Please read carefully before creating an account or paying ₹99</span>
+      </div>
+      <button type="button" class="dialog-close-btn" data-close-dialog aria-label="Close dialog">✕</button>
+    </div>
+    <div class="dialog-body terms-scroll-body">
+      <section class="legal-section">
+        <h3>1. Acceptance of Terms &amp; Strict 18+ Eligibility</h3>
+        <p>
+          By creating an account on <strong>GirlVcallAI</strong>, verifying your mobile number, or completing the ₹99 access
+          payment, you agree to these Terms &amp; Conditions. You confirm you are <strong>18 years of age or older</strong>.
+          Minors are strictly prohibited from using the platform or appearing in the background of any call.
+        </p>
+      </section>
+
+      <section class="legal-section">
+        <h3>2. Random Video Calls with Strangers (Men &amp; Women)</h3>
+        <p>
+          GirlVcallAI connects you live 1-on-1 at random with other registered online users. Matched participants are
+          <strong>strangers from the general public, including both men and women</strong>, who are online to talk with
+          one another. Because matching is random and real-time, we do not guarantee any specific partner gender,
+          location, or identity. If no users are online right now when you search, the app will ask you to try again later.
+        </p>
+      </section>
+
+      <section class="legal-section">
+        <h3>3. Account Registration, Mobile OTP &amp; Security</h3>
+        <p>
+          Registration requires your Full Name, a valid Mobile Number verified via 6-digit SMS OTP, a strong password, and
+          explicit Terms acceptance. You are responsible for keeping your password and OTP private. Creating duplicate
+          accounts to evade moderation bans or platform safeguards is prohibited.
+        </p>
+      </section>
+
+      <section class="legal-section">
+        <h3>4. ₹99 Fee — Website Maintenance &amp; Operations</h3>
+        <p>
+          The <strong>₹99 member access / subscription fee</strong> is collected solely to support <strong>maintaining
+          and operating the website</strong>, including server hosting, real-time WebSocket matchmaking, WebRTC video
+          relay bandwidth, SMS OTP verification, anti-spam protection, and safety moderation. Once activated, the pass
+          is non-transferable and non-refundable except for verified duplicate technical charges where access remained locked.
+        </p>
+      </section>
+
+      <section class="legal-section">
+        <h3>5. Community Safety Rules &amp; Prohibited Behavior</h3>
+        <ul>
+          <li><strong>No Nudity or Sexual Content:</strong> Explicit exposure, sexual acts, or adult solicitation on camera are strictly forbidden.</li>
+          <li><strong>No Harassment or Abuse:</strong> Hate speech, bullying, threats, extortion, or non-consensual remarks result in permanent bans.</li>
+          <li><strong>No Scams or Fraud:</strong> Asking users for money, UPI transfers, OTPs, or external phishing links is prohibited.</li>
+          <li><strong>No Impersonation or Pre-Recorded Loops:</strong> Stream only your real live camera feed.</li>
+        </ul>
+      </section>
+
+      <section class="legal-section">
+        <h3>6. Peer-to-Peer Encryption &amp; Strict Anti-Recording Policy</h3>
+        <p>
+          Video and audio streams use peer-to-peer WebRTC encryption and are never recorded by GirlVcallAI. You are
+          strictly prohibited from taking screenshots, screen recordings, or re-sharing another user's video or voice
+          without explicit consent.
+        </p>
+      </section>
+
+      <section class="legal-section">
+        <h3>7. Moderation, Reporting &amp; Fair Usage</h3>
+        <p>
+          Tap <strong>Report</strong> during any call to disconnect immediately and flag misconduct. For community safety
+          and server stability, GirlVcallAI enforces automated rate limits and fair-usage daily session rest intervals.
+        </p>
+      </section>
+
+      <section class="legal-section">
+        <h3>8. Chrome App Permissions &amp; Mobile Data</h3>
+        <p>
+          You must grant Google Chrome camera and microphone permissions to join video calls. You are responsible for
+          your own mobile data or Wi-Fi charges.
+        </p>
+      </section>
+
+      <section class="legal-section">
+        <h3>9. Personal Safety &amp; Limitation of Liability</h3>
+        <p>
+          Never share your home address, banking/UPI PINs, OTPs, or private financial details with strangers you meet on
+          a call. GirlVcallAI is provided on an "as available" basis and is not responsible for user-to-user conduct
+          beyond prompt moderation and disconnection tools.
+        </p>
+      </section>
+
+      <section class="legal-section">
+        <h3>10. Governing Law &amp; Full Document</h3>
+        <p>
+          These Terms are governed by the laws of <strong>India</strong>. We may update them as features or laws evolve.
+          You can also open the standalone printable version at
+          <a href="/terms" target="_blank" rel="noopener noreferrer" class="link-btn">Terms &amp; Conditions Page</a>.
+        </p>
+      </section>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" class="btn btn-ghost" data-close-dialog>Close</button>
+      <button id="agree-terms-dialog-btn" type="button" class="btn btn-primary">
+        I Have Read &amp; Agree
+      </button>
+    </div>
+  </dialog>
+
+  <dialog id="dialog-report" class="app-dialog" closedby="any" aria-labelledby="dialog-report-title">
+    <div class="dialog-head">
+      <h2 id="dialog-report-title">Report Current User</h2>
+      <button type="button" class="dialog-close-btn" data-close-dialog aria-label="Close dialog">✕</button>
+    </div>
+    <form id="report-form" class="dialog-body">
+      <p>Reporting will immediately end this call and connect you to someone new.</p>
+      <div class="field">
+        <label for="report-reason">Reason</label>
+        <select id="report-reason" required>
+          <option value="Inappropriate behavior">Inappropriate behavior</option>
+          <option value="Harassment or abuse">Harassment or abuse</option>
+          <option value="Spam or promotion">Spam or promotion</option>
+          <option value="Underage concern">Underage concern</option>
+        </select>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" data-close-dialog>Cancel</button>
+        <button type="submit" class="btn btn-danger">Report &amp; Next Match</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialog-demo-checkout" class="app-dialog" closedby="any" aria-labelledby="dialog-checkout-title">
+    <div class="dialog-head">
+      <h2 id="dialog-checkout-title">Checkout — ₹99 Member Pass</h2>
+      <button type="button" class="dialog-close-btn" data-close-dialog aria-label="Close dialog">✕</button>
+    </div>
+    <div class="dialog-body">
+      <div class="checkout-summary">
+        <div>
+          <strong>GirlVcallAI Access Pass</strong>
+          <span class="muted-text">One-time verification</span>
+        </div>
+        <strong class="checkout-price">₹99.00</strong>
+      </div>
+      <p class="muted-text">
+        Sandbox test checkout is active because live Razorpay keys are not set in <code>.env</code> yet.
+        Confirm below to verify the ₹99 payment flow locally.
+      </p>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" data-close-dialog>Cancel</button>
+        <button id="confirm-demo-pay-btn" type="button" class="btn btn-primary">
+          Confirm ₹99 Payment
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="dialog-upi-checkout" class="app-dialog" closedby="any" aria-labelledby="dialog-upi-title">
+    <div class="dialog-head">
+      <h2 id="dialog-upi-title">Pay ₹99 via UPI QR</h2>
+      <button type="button" class="dialog-close-btn" data-close-dialog aria-label="Close dialog">✕</button>
+    </div>
+    <div class="dialog-body">
+      <div class="checkout-summary">
+        <div>
+          <strong>GirlVcallAI Access Pass</strong>
+          <span class="muted-text">Instant UPI verification</span>
+        </div>
+        <strong class="checkout-price">₹99.00</strong>
+      </div>
+      <div id="upi-status-text" class="upi-status-pill" aria-live="polite">
+        Waiting for UPI payment confirmation…
+      </div>
+      <div class="upi-actions">
+        <a id="upi-open-page-btn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-block">
+          Open UPI QR Payment Page
+        </a>
+        <a id="upi-intent-btn" href="#" class="btn btn-secondary btn-block" hidden>
+          Pay via UPI App (GPay / PhonePe / Paytm)
+        </a>
+        <button id="upi-check-status-btn" type="button" class="btn btn-outline btn-block">
+          I've Paid — Verify Now
+        </button>
+      </div>
+      <p class="muted-text">
+        Complete ₹99 payment in the UPI QR window or your UPI app. Access unlocks automatically once confirmed.
+      </p>
+    </div>
+  </dialog>
+
+  <script src="/js/vcall.js" defer></script>
+  <script src="/js/app.js" defer></script>
+</body>
+
+</html>
