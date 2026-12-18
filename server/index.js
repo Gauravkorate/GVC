@@ -109,7 +109,7 @@ function createAppServer(configOverrides = {}) {
     database,
     start() {
       return new Promise((resolve) => {
-        server.listen(config.port, () => {
+        server.listen(config.port, '0.0.0.0', () => {
           const addr = server.address();
           resolve(addr && typeof addr === 'object' ? addr.port : config.port);
         });
