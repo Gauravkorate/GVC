@@ -4,29 +4,29 @@ const fs = require('fs');
 const path = require('path');
 
 function createDatabase(config) {
-  const isMysql = Boolean(config.useMysql);
+  let activeMysql = Boolean(config.useMysql);
   let pool = null;
   let sqliteDb = null;
 
   async function runQuery(sql, params = []) {
-    if (isMysql) {
-      const [rows] = await pool.execute(sql, params);
+    if (activeMysql) {
+      const [rows] = await pool.query(sql, params);
       return rows;
     }
     return sqliteDb.prepare(sql).all(...params);
   }
 
   async function runGet(sql, params = []) {
-    if (isMysql) {
-      const [rows] = await pool.execute(sql, params);
+    if (activeMysql) {
+      const [rows] = await pool.query(sql, params);
       return rows[0] || null;
     }
     return sqliteDb.prepare(sql).get(...params) || null;
   }
 
   async function runExec(sql, params = []) {
-    if (isMysql) {
-      const [result] = await pool.execute(sql, params);
+    if (activeMysql) {
+      const [result] = await pool.query(sql, params);
       return { changes: Number(result?.affectedRows || 0) };
     }
     const info = sqliteDb.prepare(sql).run(...params);
@@ -42,6 +42,7 @@ function createDatabase(config) {
       user: config.dbUser,
       password: config.dbPassword,
       ssl: config.dbSsl ? { minVersion: 'TLSv1.2', rejectUnauthorized: true } : undefined,
+      connectTimeout: 10000,
       waitForConnections: true,
       connectionLimit: 10,
       queueLimit: 0,
@@ -222,8 +223,20 @@ function createDatabase(config) {
   let initialized = false;
   async function init() {
     if (initialized) return;
-    if (isMysql) {
-      await initMysql();
+    if (activeMysql) {
+      try {
+        await initMysql();
+      } catch (err) {
+        if (pool) {
+          await pool.end().catch(() => {});
+          pool = null;
+        }
+        activeMysql = false;
+        console.error(
+          `[DB] MySQL/TiDB connection failed (${err?.code || 'ERR'}: ${err?.message || err}). Falling back to local SQLite so the server stays online.`
+        );
+        initSqlite();
+      }
     } else {
       initSqlite();
     }
@@ -380,7 +393,7 @@ function createDatabase(config) {
   }
 
   async function insertWebhookEvent(eventId, processedAt) {
-    const sql = isMysql
+    const sql = activeMysql
       ? 'INSERT IGNORE INTO webhook_events (event_id, processed_at) VALUES (?, ?)'
       : 'INSERT OR IGNORE INTO webhook_events (event_id, processed_at) VALUES (?, ?)';
     const res = await runExec(sql, [eventId, processedAt]);
@@ -419,7 +432,9 @@ function createDatabase(config) {
   }
 
   return {
-    isMysql,
+    get isMysql() {
+      return activeMysql;
+    },
     init,
     runQuery,
     runGet,

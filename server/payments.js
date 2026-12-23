@@ -64,7 +64,7 @@ function createPaymentsModule(config, database, requireAuth) {
               'Accept': 'application/json'
             },
             body: JSON.stringify(payload),
-            signal: AbortSignal.timeout(10000)
+            signal: AbortSignal.timeout(30000)
           });
 
           const body = await response.json().catch(() => ({}));
@@ -218,7 +218,7 @@ function createPaymentsModule(config, database, requireAuth) {
                 'X-Api-Secret': config.upiGatewayApiSecret,
                 'Accept': 'application/json'
               },
-              signal: AbortSignal.timeout(10000)
+              signal: AbortSignal.timeout(30000)
             }
           );
 

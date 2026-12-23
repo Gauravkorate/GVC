@@ -682,6 +682,33 @@ async function main() {
       await expiryInstance.stop();
     }
     console.log('[PASS] 1-month pass expiry, restore block, WS 4402, legacy fallback, and renewal verified');
+
+    // 13. Unreachable MySQL/TiDB config falls back cleanly to SQLite so server stays online
+    const fallbackInstance = createAppServer({
+      port: 0,
+      nodeEnv: 'test',
+      sessionSecret: 'test-session-secret-0123456789abcdef',
+      dbHost: '127.0.0.1',
+      dbPort: 1,
+      dbName: 'bad_db',
+      dbUser: 'bad_user',
+      dbPassword: 'bad_pass',
+      dbPath: path.join(tmpDir, 'fallback.db')
+    });
+    const fallbackPort = await fallbackInstance.start();
+    const fallbackUrl = `http://127.0.0.1:${fallbackPort}`;
+    try {
+      assert.strictEqual(fallbackInstance.database.isMysql, false, 'Expected fallback to SQLite when MySQL fails');
+      const healthRes = await fetch(`${fallbackUrl}/api/health`);
+      assert.strictEqual(healthRes.status, 200);
+      const fbJar = createCookieJar();
+      await apiJson(fallbackUrl, '/api/payments/config', {}, fbJar);
+      const fbGuest = await startGuest(fallbackUrl, fbJar, 'Fallback User', 'other');
+      assert.strictEqual(fbGuest.fullName, 'Fallback User');
+    } finally {
+      await fallbackInstance.stop();
+    }
+    console.log('[PASS] Unreachable MySQL/TiDB cleanly falls back to SQLite');
     console.log('\nALL VERIFICATION CHECKS PASSED!');
   } finally {
     await appInstance.stop();

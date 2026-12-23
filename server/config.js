@@ -22,7 +22,13 @@ function loadConfig(overrides = {}) {
   const dbPort = Number(overrides.dbPort ?? process.env.DB_PORT ?? 4000);
   const dbName = String(overrides.dbName ?? process.env.DB_DATABASE ?? '').trim();
   const dbUser = String(overrides.dbUser ?? process.env.DB_USERNAME ?? '').trim();
-  const dbPassword = String(overrides.dbPassword ?? process.env.DB_PASSWORD ?? '');
+  let dbPassword = String(overrides.dbPassword ?? process.env.DB_PASSWORD ?? '').trim();
+  if (
+    (dbPassword.startsWith('"') && dbPassword.endsWith('"')) ||
+    (dbPassword.startsWith("'") && dbPassword.endsWith("'"))
+  ) {
+    dbPassword = dbPassword.slice(1, -1);
+  }
   const dbSsl = String(overrides.dbSsl ?? process.env.DB_SSL ?? 'true').toLowerCase() !== 'false';
 
   const razorpayWebhookSecret = String(
@@ -93,7 +99,7 @@ function loadConfig(overrides = {}) {
     dbUser,
     dbPassword,
     dbSsl,
-    useMysql: Boolean(dbHost && dbName && dbUser),
+    useMysql: Boolean(dbHost && dbName && dbUser && dbPassword),
     turnConfig: turnUrl
       ? { urls: turnUrl, username: turnUsername, credential: turnCredential }
       : null,
