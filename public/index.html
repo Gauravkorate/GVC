@@ -4,14 +4,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#e11d48">
+  <meta name="theme-color" content="#0f5c4d">
   <meta name="description"
     content="GirlVcallAI — Private, encrypted 1-on-1 live random video calls directly from Chrome.">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>GirlVcallAI — Live Girls Video Chat</title>
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>GirlVcallAI — Live Video Chat</title>
   <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <link rel="stylesheet" href="/css/styles.css">
@@ -24,7 +25,7 @@
   <header id="app-header" class="app-header">
     <div class="header-inner">
       <div class="brand">
-        <img src="/icons/icon-192.png" alt="" class="brand-logo" width="34" height="34">
+        <img src="/icons/icon.svg" alt="" class="brand-logo" width="34" height="34">
         <div>
           <span class="brand-name">GirlVcallAI</span>
           <span class="brand-tag">Direct Chrome App</span>
@@ -55,7 +56,7 @@
           <div class="auth-card-head">
             <span class="verified-pill">
               <span class="dot-live" aria-hidden="true"></span>
-              Instant Live Video • No Sign Up Needed
+              Live 1-on-1 Video • No Sign Up Needed
             </span>
             <h1 id="entry-heading" class="auth-title">Welcome to GirlVcallAI</h1>
             <p class="auth-subtitle">Enter your name to continue straight to the ₹99 1-month UPI access pass and live video calls.</p>
@@ -71,7 +72,7 @@
                 minlength="2" maxlength="80" placeholder="Enter your name" aria-describedby="entry-name-hint"
                 data-error="entry-name-error">
               <div id="entry-name-error" class="error-msg">
-                <span role="img" aria-label="Error">❌</span> Please enter your name (at least 2 characters).
+                Please enter your name (at least 2 characters).
               </div>
             </div>
 
@@ -84,7 +85,7 @@
                 <option value="other">Other</option>
               </select>
               <div id="entry-gender-error" class="error-msg">
-                <span role="img" aria-label="Error">❌</span> Please select an option.
+                Please select an option.
               </div>
             </div>
 
@@ -105,7 +106,7 @@
                 </button>
               </div>
               <div id="entry-terms-error" class="error-msg">
-                <span role="img" aria-label="Error">❌</span> You must confirm you are 18+ and agree to the Terms &amp; Conditions.
+                You must confirm you are 18+ and agree to the Terms &amp; Conditions.
               </div>
             </div>
 
@@ -121,12 +122,61 @@
           </div>
         </div>
 
-        <!-- Trust & Download Bar Placed Beneath Form -->
-        <aside class="trust-panel" aria-label="Trust and safety assurances">
+        <!-- Realistic Video Call Preview + Trust & Download Panel -->
+        <aside class="trust-panel" aria-label="Live video call preview and safety assurances">
+          <div class="vcall-preview-card">
+            <div class="vcall-preview-frame">
+              <img src="/images/vcall-main.jpg" alt="Sample face-to-face live video call preview"
+                class="vcall-preview-main" fetchpriority="high" decoding="async">
+              <div class="vcall-preview-shade" aria-hidden="true"></div>
+
+              <div class="vcall-preview-top">
+                <span class="vcall-preview-live">
+                  <span class="dot-live" aria-hidden="true"></span>
+                  Live HD • Encrypted
+                </span>
+                <span class="vcall-preview-timer">02:14</span>
+              </div>
+
+              <div class="vcall-preview-bar" aria-hidden="true">
+                <span class="preview-ctrl-dot">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>
+                  </svg>
+                </span>
+                <span class="preview-ctrl-dot">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m22 8-6 4 6 4V8Z"/><rect width="14" height="12" x="2" y="6" rx="2" ry="2"/>
+                  </svg>
+                </span>
+                <span class="preview-ctrl-dot is-end">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.1-.45c.9.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.1L8.09 9.91"/>
+                    <line x1="23" x2="1" y1="1" y2="23"/>
+                  </svg>
+                </span>
+              </div>
+
+              <div class="vcall-preview-pip">
+                <img src="/images/vcall-pip.jpg" alt="Caller camera preview" loading="lazy" decoding="async">
+                <span class="vcall-preview-pip-label">You</span>
+              </div>
+            </div>
+
+            <div class="vcall-preview-caption">
+              <div>
+                <strong>Face-to-face live calls right in Chrome</strong>
+                <span>Random 1-on-1 matching with online adults • No app store needed</span>
+              </div>
+              <span class="preview-pill-note">Sample preview</span>
+            </div>
+          </div>
+
           <div class="trust-install-banner">
             <div>
-              <strong>Download App Directly from Chrome</strong>
-              <p class="muted-text">Install to your phone or desktop home screen in 1 tap — no Play Store required.</p>
+              <strong>Install directly from Chrome</strong>
+              <p class="muted-text">Add GirlVcallAI to your home screen in one tap — no Play Store required.</p>
             </div>
             <button id="auth-install-btn" type="button" class="btn btn-secondary btn-sm">
               Download App
@@ -135,31 +185,38 @@
 
           <div class="trust-grid">
             <div class="trust-item">
-              <span class="trust-icon" aria-hidden="true">🔒</span>
+              <span class="trust-svg-wrap" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect width="18" height="10.5" x="3" y="10.5" rx="2" ry="2"/><path d="M7 10.5V7a5 5 0 0 1 10 0v3.5"/>
+                </svg>
+              </span>
               <div>
                 <strong>Encrypted WebRTC</strong>
-                <span>Peer-to-peer video calls are never recorded or stored.</span>
+                <span>Peer-to-peer calls are never recorded or stored.</span>
               </div>
             </div>
+
             <div class="trust-item">
-              <span class="trust-icon" aria-hidden="true">🛡️</span>
+              <span class="trust-svg-wrap is-accent" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/>
+                </svg>
+              </span>
               <div>
-                <strong>18+ Verified &amp; Moderated</strong>
-                <span>One-tap report &amp; instant disconnect keeps calls respectful.</span>
+                <strong>18+ Moderated</strong>
+                <span>One-tap report &amp; instant skip keeps chats respectful.</span>
               </div>
             </div>
+
             <div class="trust-item">
-              <span class="trust-icon" aria-hidden="true">💳</span>
+              <span class="trust-svg-wrap" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/>
+                </svg>
+              </span>
               <div>
-                <strong>Transparent ₹99 Access</strong>
-                <span>Protected UPI &amp; Card checkout with zero hidden charges.</span>
-              </div>
-            </div>
-            <div class="trust-item">
-              <span class="trust-icon" aria-hidden="true">⚡</span>
-              <div>
-                <strong>Instant Random Match</strong>
-                <span>Connect live with verified online users in seconds.</span>
+                <strong>Transparent ₹99 Pass</strong>
+                <span>30-day UPI access with zero auto-renewal charges.</span>
               </div>
             </div>
           </div>
@@ -178,54 +235,72 @@
     <!-- VIEW 2: ₹99 Payment Gate -->
     <section id="view-paywall" class="view paywall-view" hidden aria-labelledby="paywall-heading">
       <div class="paywall-card">
-        <div class="paywall-badge-row">
-          <span class="verified-pill">Verified Member Pass</span>
-          <span id="pay-mode-pill" class="mode-pill" hidden>Sandbox Test Mode</span>
-        </div>
-
-        <h1 id="paywall-heading" class="paywall-title">Unlock Live 1-on-1 Video Calls</h1>
-        <p class="paywall-subtitle">
-          Complete a <strong>₹99</strong> 1-month (30-day) access pass to enter the live random video call lounge.
-        </p>
-
-        <div class="price-box">
-          <div class="price-main">
-            <span class="currency">₹</span>
-            <span id="pay-amount-display" class="amount">99</span>
+        <div class="paywall-hero-banner">
+          <img src="/images/paywall-banner.jpg" alt="Friendly live video call from a smartphone"
+            class="paywall-hero-img" loading="lazy" decoding="async">
+          <div class="paywall-hero-overlay">
+            <span class="paywall-hero-caption">
+              <span class="dot-live" aria-hidden="true"></span>
+              Instant UPI Activation • 30-Day Access
+            </span>
           </div>
-          <span class="price-note">1-month (30-day) pass • No auto-renewal</span>
         </div>
 
-        <ul class="paywall-perks">
-          <li>Instant random 1-on-1 HD video calls with active users</li>
-          <li>Built-in live text chat, camera flip, and instant Next Person</li>
-          <li>256-bit SSL encrypted UPI, GPay, PhonePe, Paytm &amp; Cards</li>
-          <li>Direct Chrome app experience with zero Play Store redirects</li>
-        </ul>
+        <div class="paywall-body">
+          <div class="paywall-badge-row">
+            <span class="verified-pill">Verified Member Pass</span>
+            <span id="pay-mode-pill" class="mode-pill" hidden>Sandbox Test Mode</span>
+          </div>
 
-        <div id="pay-error" class="server-alert" role="alert" hidden></div>
+          <h1 id="paywall-heading" class="paywall-title">Unlock Live 1-on-1 Video Calls</h1>
+          <p class="paywall-subtitle">
+            Complete a <strong>₹99</strong> 1-month (30-day) access pass to enter the live random video call lounge.
+          </p>
 
-        <button id="pay-now-btn" type="button" class="btn btn-primary btn-lg btn-block">
-          Pay ₹99 &amp; Start Video Calling
-        </button>
+          <div class="price-box">
+            <div class="price-main">
+              <span class="currency">₹</span>
+              <span id="pay-amount-display" class="amount">99</span>
+            </div>
+            <span class="price-note">1-month (30-day) pass • No auto-renewal</span>
+          </div>
 
-        <p class="paywall-terms-note">
-          The ₹99 fee goes toward maintaining servers, bandwidth, and moderation. Matches are random across online strangers (men and women).
-          <button type="button" class="link-btn" data-open-dialog="dialog-terms">Read Terms &amp; Conditions</button>
-        </p>
+          <div class="paywall-highlight">
+            <span class="paywall-highlight-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m22 8-6 4 6 4V8Z"/><rect width="14" height="12" x="2" y="6" rx="2" ry="2"/>
+              </svg>
+            </span>
+            <div>
+              <strong>Pay ₹99 and talk on live video call with girls</strong>
+              <span>1-month (30-day) access pass • Instant UPI unlock</span>
+            </div>
+          </div>
 
-        <div class="payment-trust-logos" aria-label="Supported payment methods">
-          <span>UPI</span>
-          <span>GPay</span>
-          <span>PhonePe</span>
-          <span>Paytm</span>
-          <span>RuPay / Cards</span>
+          <div id="pay-error" class="server-alert" role="alert" hidden></div>
+
+          <button id="pay-now-btn" type="button" class="btn btn-primary btn-lg btn-block">
+            Pay ₹99 &amp; Start Video Calling
+          </button>
+
+          <p class="paywall-terms-note">
+            The ₹99 fee goes toward maintaining servers, bandwidth, and moderation. Matches are random across online strangers (men and women).
+            <button type="button" class="link-btn" data-open-dialog="dialog-terms">Read Terms &amp; Conditions</button>
+          </p>
+
+          <div class="payment-trust-logos" aria-label="Supported payment methods">
+            <span>UPI</span>
+            <span>GPay</span>
+            <span>PhonePe</span>
+            <span>Paytm</span>
+            <span>RuPay / Cards</span>
+          </div>
+
+          <p class="paywall-footnote">
+            Continuing as <strong id="paywall-user-name"></strong> • Secured checkout verification.
+            <button id="paywall-switch-btn" type="button" class="link-btn">Change details</button>
+          </p>
         </div>
-
-        <p class="paywall-footnote">
-          Continuing as <strong id="paywall-user-name"></strong> • Secured checkout verification.
-          <button id="paywall-switch-btn" type="button" class="link-btn">Change details</button>
-        </p>
       </div>
     </section>
 
@@ -262,7 +337,11 @@
         <div id="vcall-lobby-overlay" class="vcall-overlay">
           <div class="lobby-card">
             <div id="lobby-idle-state">
-              <div class="lobby-avatar-ring" aria-hidden="true">🎥</div>
+              <div class="lobby-avatar-ring" aria-hidden="true">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m22 8-6 4 6 4V8Z"/><rect width="14" height="12" x="2" y="6" rx="2" ry="2"/>
+                </svg>
+              </div>
               <h2 class="lobby-title">Ready to Meet Someone Live?</h2>
               <p class="lobby-desc">
                 Allow camera and microphone access in Chrome to connect face-to-face with a random online user.
@@ -292,7 +371,11 @@
             </div>
 
             <div id="lobby-no-users-state" hidden>
-              <div class="lobby-avatar-ring" aria-hidden="true">🌙</div>
+              <div class="lobby-avatar-ring" aria-hidden="true">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+                </svg>
+              </div>
               <h2 class="lobby-title">No Users Are Online Right Now</h2>
               <p id="no-users-message" class="lobby-desc">
                 No users are online right now. Please try again later to meet someone new.
@@ -329,42 +412,73 @@
         <!-- Bottom Floating Controls -->
         <div id="vcall-controls" class="vcall-controls" hidden>
           <button id="btn-toggle-mic" type="button" class="ctrl-btn" aria-pressed="false" title="Mute or unmute mic">
-            <span class="ctrl-icon" aria-hidden="true">🎙️</span>
+            <span class="ctrl-icon" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>
+              </svg>
+            </span>
             <span class="ctrl-label">Mic</span>
           </button>
 
           <button id="btn-toggle-cam" type="button" class="ctrl-btn" aria-pressed="false" title="Turn camera on or off">
-            <span class="ctrl-icon" aria-hidden="true">📷</span>
+            <span class="ctrl-icon" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m22 8-6 4 6 4V8Z"/><rect width="14" height="12" x="2" y="6" rx="2" ry="2"/>
+              </svg>
+            </span>
             <span class="ctrl-label">Cam</span>
           </button>
 
           <button id="btn-flip-cam" type="button" class="ctrl-btn" title="Switch front or back camera">
-            <span class="ctrl-icon" aria-hidden="true">🔄</span>
+            <span class="ctrl-icon" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                <path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+                <path d="M16 16h5v5"/>
+              </svg>
+            </span>
             <span class="ctrl-label">Flip</span>
           </button>
 
           <button id="btn-toggle-chat" type="button" class="ctrl-btn" aria-pressed="false" title="Toggle chat">
-            <span class="ctrl-icon" aria-hidden="true">💬</span>
+            <span class="ctrl-icon" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>
+              </svg>
+            </span>
             <span class="ctrl-label">Chat</span>
           </button>
 
           <button id="btn-next-partner" type="button" class="ctrl-btn ctrl-next">
-            <span class="ctrl-icon" aria-hidden="true">⏭️</span>
+            <span class="ctrl-icon" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/>
+              </svg>
+            </span>
             <span class="ctrl-label">Next</span>
           </button>
 
           <button id="btn-end-call" type="button" class="ctrl-btn ctrl-end">
-            <span class="ctrl-icon" aria-hidden="true">📞</span>
+            <span class="ctrl-icon" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.1-.45c.9.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.1L8.09 9.91"/>
+                <line x1="23" x2="1" y1="1" y2="23"/>
+              </svg>
+            </span>
             <span class="ctrl-label">End</span>
           </button>
         </div>
       </div>
     </section>
 
-
     <section id="view-cooldown" class="view cooldown-view" hidden aria-labelledby="cooldown-heading">
       <div class="cooldown-card">
-        <div class="cooldown-icon" aria-hidden="true">⏳</div>
+        <div class="cooldown-icon-wrap" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+          </svg>
+        </div>
         <h1 id="cooldown-heading" class="cooldown-title">Today's Video Session Is Complete</h1>
         <p class="cooldown-desc">
           To keep our community safe and balanced, your live video call access is resting now.
@@ -421,7 +535,7 @@
     <div class="dialog-head">
       <div>
         <h2 id="dialog-terms-title">Terms &amp; Conditions and Community Safety</h2>
-        <span class="muted-text">Please read carefully before creating an account or paying ₹99</span>
+        <span class="muted-text">Please read carefully before paying ₹99</span>
       </div>
       <button type="button" class="dialog-close-btn" data-close-dialog aria-label="Close dialog">✕</button>
     </div>
@@ -429,9 +543,9 @@
       <section class="legal-section">
         <h3>1. Acceptance of Terms &amp; Strict 18+ Eligibility</h3>
         <p>
-          By creating an account on <strong>GirlVcallAI</strong>, verifying your mobile number, or completing the ₹99 access
-          payment, you agree to these Terms &amp; Conditions. You confirm you are <strong>18 years of age or older</strong>.
-          Minors are strictly prohibited from using the platform or appearing in the background of any call.
+          By entering your details on <strong>GirlVcallAI</strong> or completing the ₹99 access payment, you agree to
+          these Terms &amp; Conditions. You confirm you are <strong>18 years of age or older</strong>. Minors are
+          strictly prohibited from using the platform or appearing in the background of any call.
         </p>
       </section>
 

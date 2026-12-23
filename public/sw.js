@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'girlvcallai-shell-v3';
+const CACHE_NAME = 'girlvcallai-shell-v4';
 const SHELL_ASSETS = [
   '/',
   '/index.html',

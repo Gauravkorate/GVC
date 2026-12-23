@@ -551,7 +551,7 @@
           prefill: {
             name: currentUser?.fullName || ''
           },
-          theme: { color: '#e11d48' },
+          theme: { color: '#0f5c4d' },
           handler: async (response) => {
             try {
               const verified = await postJson('/api/payments/verify', {
