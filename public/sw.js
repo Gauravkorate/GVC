@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'girlvcallai-shell-v2';
+const CACHE_NAME = 'girlvcallai-shell-v3';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -47,16 +47,25 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first for HTML navigation so auth/app updates stay fresh
-  if (request.mode === 'navigate' || request.headers.get('accept')?.includes('text/html')) {
+  // Network-first for HTML, CSS, JS, and manifest so deploys stay fresh
+  const isCodeOrDoc =
+    request.mode === 'navigate' ||
+    request.headers.get('accept')?.includes('text/html') ||
+    url.pathname.endsWith('.js') ||
+    url.pathname.endsWith('.css') ||
+    url.pathname.endsWith('.webmanifest');
+
+  if (isCodeOrDoc) {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          if (response.ok) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          }
           return response;
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(() => caches.match(request).then((cached) => cached || caches.match('/index.html')))
     );
     return;
   }
