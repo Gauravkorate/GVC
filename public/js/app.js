@@ -3,7 +3,7 @@
 (() => {
   const views = {
     loading: document.getElementById('view-loading'),
-    auth: document.getElementById('view-auth'),
+    entry: document.getElementById('view-entry'),
     paywall: document.getElementById('view-paywall'),
     vcall: document.getElementById('view-vcall'),
     cooldown: document.getElementById('view-cooldown')
@@ -15,22 +15,14 @@
     dialogTriggerInstallBtn: document.getElementById('dialog-trigger-install-btn'),
     logoutBtn: document.getElementById('logout-btn'),
     vcallSignoutBtn: document.getElementById('vcall-signout-btn'),
-    tabLogin: document.getElementById('tab-login'),
-    tabSignup: document.getElementById('tab-signup'),
-    panelLogin: document.getElementById('panel-login'),
-    panelSignup: document.getElementById('panel-signup'),
-    loginForm: document.getElementById('login-form'),
-    signupForm: document.getElementById('signup-form'),
-    authServerError: document.getElementById('auth-server-error'),
-    loginPhone: document.getElementById('login-phone'),
-    signupPhone: document.getElementById('signup-phone'),
-    sendOtpBtn: document.getElementById('send-otp-btn'),
-    otpVerifyGroup: document.getElementById('otp-verify-group'),
-    signupOtp: document.getElementById('signup-otp'),
-    verifyOtpBtn: document.getElementById('verify-otp-btn'),
-    demoOtpHint: document.getElementById('demo-otp-hint'),
-    phoneVerifiedBadge: document.getElementById('phone-verified-badge'),
-    paywallUserPhone: document.getElementById('paywall-user-phone'),
+    entryForm: document.getElementById('entry-form'),
+    entryName: document.getElementById('entry-name'),
+    entryGender: document.getElementById('entry-gender'),
+    entryTerms: document.getElementById('entry-terms'),
+    entryServerError: document.getElementById('entry-server-error'),
+    entrySubmitBtn: document.getElementById('entry-submit-btn'),
+    paywallUserName: document.getElementById('paywall-user-name'),
+    paywallSwitchBtn: document.getElementById('paywall-switch-btn'),
     payModePill: document.getElementById('pay-mode-pill'),
     payAmountDisplay: document.getElementById('pay-amount-display'),
     payNowBtn: document.getElementById('pay-now-btn'),
@@ -42,12 +34,20 @@
     upiOpenPageBtn: document.getElementById('upi-open-page-btn'),
     upiIntentBtn: document.getElementById('upi-intent-btn'),
     upiCheckStatusBtn: document.getElementById('upi-check-status-btn'),
+    restoreDialog: document.getElementById('dialog-restore'),
+    restoreForm: document.getElementById('restore-form'),
+    restoreOrderId: document.getElementById('restore-order-id'),
+    restoreError: document.getElementById('restore-error'),
+    restoreSubmitBtn: document.getElementById('restore-submit-btn'),
+    vcallPassBox: document.getElementById('vcall-pass-box'),
+    vcallPassId: document.getElementById('vcall-pass-id'),
+    vcallPassExpiry: document.getElementById('vcall-pass-expiry'),
+    copyPassBtn: document.getElementById('copy-pass-btn'),
     cooldownTimer: document.getElementById('cooldown-timer'),
     srAnnouncer: document.getElementById('sr-announcer'),
     installDialog: document.getElementById('dialog-install'),
     termsDialog: document.getElementById('dialog-terms'),
-    agreeTermsDialogBtn: document.getElementById('agree-terms-dialog-btn'),
-    signupAdultCheckbox: document.getElementById('signup-adult')
+    agreeTermsDialogBtn: document.getElementById('agree-terms-dialog-btn')
   };
 
   let currentUser = null;
@@ -57,9 +57,6 @@
   let upiPollTimer = null;
   let cooldownInterval = null;
   let paymentConfig = { amountInr: 99, mode: 'demo', keyId: null };
-  let verifiedPhoneToken = null;
-  let verifiedPhoneNormalized = null;
-  let otpAbortController = null;
 
   // 1. Service Worker Registration for Chrome PWA Installability
   if ('serviceWorker' in navigator) {
@@ -98,7 +95,7 @@
   els.authInstallBtn.addEventListener('click', handleInstallClick);
   els.dialogTriggerInstallBtn.addEventListener('click', handleInstallClick);
 
-  // 3. Modern Web Guidance: Dialog closedby="any" fallback & Declarative Triggers
+  // 3. Dialog closedby="any" fallback & Declarative Triggers
   document.querySelectorAll('dialog').forEach((dialog) => {
     if (!('closedBy' in HTMLDialogElement.prototype)) {
       dialog.addEventListener('click', (event) => {
@@ -130,18 +127,7 @@
     });
   });
 
-  if (els.agreeTermsDialogBtn && els.signupAdultCheckbox) {
-    els.agreeTermsDialogBtn.addEventListener('click', () => {
-      els.signupAdultCheckbox.checked = true;
-      dirtyMap.set(els.signupAdultCheckbox, { interacted: true });
-      syncAria(els.signupAdultCheckbox, false);
-      if (els.termsDialog && els.termsDialog.open) {
-        els.termsDialog.close();
-      }
-    });
-  }
-
-  // 4. Modern Web Guidance: Accessible Validation Sync (:user-invalid + ARIA live announcer)
+  // 4. Accessible Validation Sync (:user-invalid + ARIA live announcer)
   const linkError = (el, shown) => {
     const errorId = el.dataset.error;
     if (!errorId) return;
@@ -242,20 +228,53 @@
     syncAria(el, false);
   }, true);
 
-  // Show/Hide Password Toggles
-  document.querySelectorAll('[data-toggle-pw]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const input = document.getElementById(btn.dataset.togglePw);
-      if (!input) return;
-      const revealing = input.type === 'password';
-      input.type = revealing ? 'text' : 'password';
-      btn.textContent = revealing ? 'Hide' : 'Show';
-      btn.setAttribute('aria-pressed', revealing ? 'true' : 'false');
-      btn.setAttribute('aria-label', revealing ? 'Hide password' : 'Show password');
+  if (els.agreeTermsDialogBtn && els.entryTerms) {
+    els.agreeTermsDialogBtn.addEventListener('click', () => {
+      els.entryTerms.checked = true;
+      dirtyMap.set(els.entryTerms, { interacted: true });
+      syncAria(els.entryTerms, false);
+      if (els.termsDialog && els.termsDialog.open) {
+        els.termsDialog.close();
+      }
     });
-  });
+  }
 
-  // 5. View Router
+  // 5. CSRF & API Helper
+  function getCsrfToken() {
+    const parts = document.cookie ? document.cookie.split(';') : [];
+    for (const pair of parts) {
+      const idx = pair.indexOf('=');
+      if (idx === -1) continue;
+      if (pair.slice(0, idx).trim() === 'lumicall_csrf') {
+        return decodeURIComponent(pair.slice(idx + 1).trim());
+      }
+    }
+    return '';
+  }
+
+  async function postJson(url, body) {
+    let csrfToken = getCsrfToken();
+    if (!csrfToken) {
+      await fetch('/api/payments/config', { credentials: 'same-origin' }).catch(() => {});
+      csrfToken = getCsrfToken();
+    }
+    const res = await fetch(url, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {})
+      },
+      body: JSON.stringify(body)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Request failed. Please try again.');
+    }
+    return data;
+  }
+
+  // 6. View Router
   function stopCooldownTimer() {
     if (cooldownInterval) {
       clearInterval(cooldownInterval);
@@ -299,17 +318,30 @@
     cooldownInterval = setInterval(updateTick, 1000);
   }
 
+  function formatPassExpiry(timestamp) {
+    if (!timestamp) return '';
+    try {
+      return new Date(Number(timestamp)).toLocaleDateString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric'
+      });
+    } catch {
+      return '';
+    }
+  }
+
   function routeUser(user) {
     currentUser = user;
     if (!user) {
       window.LumiVCall.teardown();
-      showView('auth');
+      showView('entry');
       return;
     }
 
     if (!user.hasPaid) {
       window.LumiVCall.teardown();
-      els.paywallUserPhone.textContent = user.phone;
+      els.paywallUserName.textContent = user.fullName;
       showView('paywall');
       return;
     }
@@ -317,6 +349,21 @@
     if (user.accessStatus === 'cooldown' && user.cooldownUntil) {
       enterCooldown(user.cooldownUntil);
       return;
+    }
+
+    if (user.paidOrderId || user.passExpiresAt) {
+      els.vcallPassId.textContent = user.paidOrderId || 'Active';
+      const formattedExpiry = formatPassExpiry(user.passExpiresAt);
+      if (formattedExpiry) {
+        els.vcallPassExpiry.textContent = `Valid until ${formattedExpiry}`;
+        els.vcallPassExpiry.hidden = false;
+      } else {
+        els.vcallPassExpiry.hidden = true;
+      }
+      els.vcallPassBox.hidden = false;
+    } else {
+      els.vcallPassBox.hidden = true;
+      els.vcallPassExpiry.hidden = true;
     }
 
     showView('vcall');
@@ -330,235 +377,66 @@
     });
   }
 
-  // 6. Auth Tabs, SMS OTP & Submissions
-  function stopSmsOtpListener() {
-    if (otpAbortController) {
-      otpAbortController.abort();
-      otpAbortController = null;
-    }
-  }
-
-  async function startSmsOtpListener() {
-    if (!els.signupOtp || !('OTPCredential' in window)) return;
-    stopSmsOtpListener();
-    const ac = new AbortController();
-    otpAbortController = ac;
-    try {
-      const otp = await navigator.credentials.get({
-        otp: { transport: ['sms'] },
-        signal: ac.signal
-      });
-      if (!otp || !otp.code) return;
-      els.signupOtp.value = otp.code;
-      await verifyEnteredOtp();
-    } catch (err) {
-      if (err && err.name === 'AbortError') return;
-    }
-  }
-
-  function resetPhoneVerificationState() {
-    verifiedPhoneToken = null;
-    verifiedPhoneNormalized = null;
-    els.phoneVerifiedBadge.hidden = true;
-  }
-
-  els.signupPhone.addEventListener('input', () => {
-    resetPhoneVerificationState();
-    els.otpVerifyGroup.hidden = true;
-    els.demoOtpHint.hidden = true;
-    els.signupOtp.value = '';
-    els.sendOtpBtn.textContent = 'Send OTP';
-    stopSmsOtpListener();
-  });
-
-  function switchAuthTab(mode) {
-    const isLogin = mode === 'login';
-    els.tabLogin.classList.toggle('is-active', isLogin);
-    els.tabSignup.classList.toggle('is-active', !isLogin);
-    els.tabLogin.setAttribute('aria-selected', isLogin ? 'true' : 'false');
-    els.tabSignup.setAttribute('aria-selected', !isLogin ? 'true' : 'false');
-    els.panelLogin.hidden = !isLogin;
-    els.panelSignup.hidden = isLogin;
-    els.authServerError.hidden = true;
-    if (isLogin) stopSmsOtpListener();
-  }
-
-  els.tabLogin.addEventListener('click', () => switchAuthTab('login'));
-  els.tabSignup.addEventListener('click', () => switchAuthTab('signup'));
-
-  function getCsrfToken() {
-    const parts = document.cookie ? document.cookie.split(';') : [];
-    for (const pair of parts) {
-      const idx = pair.indexOf('=');
-      if (idx === -1) continue;
-      if (pair.slice(0, idx).trim() === 'lumicall_csrf') {
-        return decodeURIComponent(pair.slice(idx + 1).trim());
-      }
-    }
-    return '';
-  }
-
-  async function postJson(url, body) {
-    let csrfToken = getCsrfToken();
-    if (!csrfToken) {
-      await fetch('/api/payments/config', { credentials: 'same-origin' }).catch(() => {});
-      csrfToken = getCsrfToken();
-    }
-    const res = await fetch(url, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {})
-      },
-      body: JSON.stringify(body)
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.error || 'Request failed. Please try again.');
-    }
-    return data;
-  }
-
-  els.sendOtpBtn.addEventListener('click', async () => {
-    els.authServerError.hidden = true;
-    if (!els.signupPhone.checkValidity()) {
-      dirtyMap.set(els.signupPhone, { interacted: true });
-      syncAria(els.signupPhone, true);
-      els.signupPhone.focus();
-      return;
-    }
-
-    els.sendOtpBtn.disabled = true;
-    resetPhoneVerificationState();
-
-    try {
-      const data = await postJson('/api/auth/send-otp', {
-        phone: els.signupPhone.value.trim(),
-        purpose: 'signup'
-      });
-
-      els.otpVerifyGroup.hidden = false;
-      els.sendOtpBtn.textContent = 'Resend OTP';
-      if (data.mode === 'demo' && data.demoOtp) {
-        els.demoOtpHint.textContent = `Sandbox SMS mode: your OTP code is ${data.demoOtp}`;
-        els.demoOtpHint.hidden = false;
-      } else {
-        els.demoOtpHint.hidden = true;
-      }
-      els.signupOtp.value = '';
-      els.signupOtp.focus();
-      startSmsOtpListener();
-    } catch (err) {
-      els.authServerError.textContent = err.message;
-      els.authServerError.hidden = false;
-    } finally {
-      els.sendOtpBtn.disabled = false;
-    }
-  });
-
-  async function verifyEnteredOtp() {
-    els.authServerError.hidden = true;
-    const code = els.signupOtp.value.trim();
-    if (!/^\d{6}$/.test(code)) {
-      dirtyMap.set(els.signupOtp, { interacted: true });
-      syncAria(els.signupOtp, true);
-      els.signupOtp.focus();
-      return;
-    }
-
-    stopSmsOtpListener();
-    els.verifyOtpBtn.disabled = true;
-    try {
-      const data = await postJson('/api/auth/verify-otp', {
-        phone: els.signupPhone.value.trim(),
-        otp: code
-      });
-      verifiedPhoneToken = data.verificationToken;
-      verifiedPhoneNormalized = data.phone;
-      els.otpVerifyGroup.hidden = true;
-      els.demoOtpHint.hidden = true;
-      els.phoneVerifiedBadge.hidden = false;
-      els.sendOtpBtn.textContent = 'Verified';
-    } catch (err) {
-      els.authServerError.textContent = err.message;
-      els.authServerError.hidden = false;
-    } finally {
-      els.verifyOtpBtn.disabled = false;
-    }
-  }
-
-  els.verifyOtpBtn.addEventListener('click', verifyEnteredOtp);
-
-  els.loginForm.addEventListener('submit', async (e) => {
+  // 7. Direct Entry & Pass Restore
+  els.entryForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    els.authServerError.hidden = true;
-    if (!els.loginForm.checkValidity()) {
-      const firstInvalid = els.loginForm.querySelector(':invalid');
+    els.entryServerError.hidden = true;
+    if (!els.entryForm.checkValidity()) {
+      const firstInvalid = els.entryForm.querySelector(':invalid');
       if (firstInvalid) firstInvalid.focus();
       return;
     }
 
-    const submitBtn = document.getElementById('login-submit-btn');
-    submitBtn.disabled = true;
+    els.entrySubmitBtn.disabled = true;
     try {
-      const { user } = await postJson('/api/auth/login', {
-        phone: els.loginPhone.value.trim(),
-        password: document.getElementById('login-password').value
+      const { user } = await postJson('/api/auth/start-session', {
+        fullName: els.entryName.value.trim(),
+        gender: els.entryGender.value,
+        isAdult: els.entryTerms.checked,
+        acceptedTerms: els.entryTerms.checked
       });
       routeUser(user);
     } catch (err) {
-      els.authServerError.textContent = err.message;
-      els.authServerError.hidden = false;
+      els.entryServerError.textContent = err.message;
+      els.entryServerError.hidden = false;
     } finally {
-      submitBtn.disabled = false;
+      els.entrySubmitBtn.disabled = false;
     }
   });
 
-  els.signupForm.addEventListener('submit', async (e) => {
+  els.restoreForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    stopSmsOtpListener();
-    els.authServerError.hidden = true;
-    if (!els.signupForm.checkValidity()) {
-      const firstInvalid = els.signupForm.querySelector(':invalid');
-      if (firstInvalid) firstInvalid.focus();
-      return;
-    }
+    els.restoreError.hidden = true;
+    const orderId = els.restoreOrderId.value.trim();
+    if (!orderId) return;
 
-    if (!verifiedPhoneToken || !verifiedPhoneNormalized) {
-      els.authServerError.textContent = 'Please tap "Send OTP" and verify your mobile number first.';
-      els.authServerError.hidden = false;
-      if (els.otpVerifyGroup.hidden) {
-        els.sendOtpBtn.focus();
-      } else {
-        els.signupOtp.focus();
-      }
-      return;
-    }
-
-    const submitBtn = document.getElementById('signup-submit-btn');
-    submitBtn.disabled = true;
+    els.restoreSubmitBtn.disabled = true;
     try {
-      const { user } = await postJson('/api/auth/signup', {
-        fullName: document.getElementById('signup-name').value.trim(),
-        phone: verifiedPhoneNormalized,
-        verificationToken: verifiedPhoneToken,
-        password: document.getElementById('signup-password').value,
-        gender: document.getElementById('signup-gender').value,
-        isAdult: document.getElementById('signup-adult').checked,
-        acceptedTerms: document.getElementById('signup-adult').checked
-      });
-      resetPhoneVerificationState();
+      const { user } = await postJson('/api/auth/restore-pass', { orderId });
+      if (els.restoreDialog.open) els.restoreDialog.close();
+      els.restoreOrderId.value = '';
       routeUser(user);
     } catch (err) {
-      els.authServerError.textContent = err.message;
-      els.authServerError.hidden = false;
+      els.restoreError.textContent = err.message;
+      els.restoreError.hidden = false;
     } finally {
-      submitBtn.disabled = false;
+      els.restoreSubmitBtn.disabled = false;
     }
   });
 
-  async function handleLogout() {
+  els.copyPassBtn.addEventListener('click', async () => {
+    const id = els.vcallPassId.textContent.trim();
+    if (!id) return;
+    try {
+      await navigator.clipboard.writeText(id);
+      els.copyPassBtn.textContent = 'Copied!';
+      setTimeout(() => { els.copyPassBtn.textContent = 'Copy'; }, 1800);
+    } catch {
+      els.copyPassBtn.textContent = 'Copy';
+    }
+  });
+
+  async function handleExit() {
     window.LumiVCall.teardown();
     const csrfToken = getCsrfToken();
     await fetch('/api/auth/logout', {
@@ -569,10 +447,11 @@
     routeUser(null);
   }
 
-  els.logoutBtn.addEventListener('click', handleLogout);
-  els.vcallSignoutBtn.addEventListener('click', handleLogout);
+  els.logoutBtn.addEventListener('click', handleExit);
+  els.vcallSignoutBtn.addEventListener('click', handleExit);
+  els.paywallSwitchBtn.addEventListener('click', handleExit);
 
-  // 7. ₹99 Payment Flow
+  // 8. ₹99 Payment Flow
   function loadRazorpaySdk() {
     if (window.Razorpay) return Promise.resolve();
     return new Promise((resolve, reject) => {
@@ -583,60 +462,6 @@
       document.head.append(script);
     });
   }
-
-  els.payNowBtn.addEventListener('click', async () => {
-    els.payError.hidden = true;
-    els.payNowBtn.disabled = true;
-
-    try {
-      const order = await postJson('/api/payments/create-order', {});
-      if (order.alreadyPaid && order.user) {
-        routeUser(order.user);
-        return;
-      }
-
-      if (order.mode === 'upi_gateway') {
-        startUpiCheckout(order);
-      } else if (order.mode === 'razorpay') {
-        await loadRazorpaySdk();
-        const rzp = new window.Razorpay({
-          key: order.keyId,
-          amount: order.amount,
-          currency: order.currency,
-          name: 'GirlVcallAI',
-          description: 'Member Access Pass (₹99)',
-          order_id: order.orderId,
-          prefill: {
-            name: currentUser?.fullName || '',
-            contact: currentUser?.phone || ''
-          },
-          theme: { color: '#e11d48' },
-          handler: async (response) => {
-            try {
-              const verified = await postJson('/api/payments/verify', {
-                orderId: response.razorpay_order_id,
-                paymentId: response.razorpay_payment_id,
-                signature: response.razorpay_signature
-              });
-              routeUser(verified.user);
-            } catch (err) {
-              els.payError.textContent = err.message;
-              els.payError.hidden = false;
-            }
-          }
-        });
-        rzp.open();
-      } else {
-        pendingDemoOrderId = order.orderId;
-        els.demoCheckoutDialog.showModal();
-      }
-    } catch (err) {
-      els.payError.textContent = err.message;
-      els.payError.hidden = false;
-    } finally {
-      els.payNowBtn.disabled = false;
-    }
-  });
 
   function stopUpiPolling() {
     if (upiPollTimer) {
@@ -701,6 +526,59 @@
   els.upiCheckoutDialog.addEventListener('close', stopUpiPolling);
   els.upiCheckStatusBtn.addEventListener('click', () => checkUpiOrderStatus(true));
 
+  els.payNowBtn.addEventListener('click', async () => {
+    els.payError.hidden = true;
+    els.payNowBtn.disabled = true;
+
+    try {
+      const order = await postJson('/api/payments/create-order', {});
+      if (order.alreadyPaid && order.user) {
+        routeUser(order.user);
+        return;
+      }
+
+      if (order.mode === 'upi_gateway') {
+        startUpiCheckout(order);
+      } else if (order.mode === 'razorpay') {
+        await loadRazorpaySdk();
+        const rzp = new window.Razorpay({
+          key: order.keyId,
+          amount: order.amount,
+          currency: order.currency,
+          name: 'GirlVcallAI',
+          description: '1-Month Member Access Pass (₹99)',
+          order_id: order.orderId,
+          prefill: {
+            name: currentUser?.fullName || ''
+          },
+          theme: { color: '#e11d48' },
+          handler: async (response) => {
+            try {
+              const verified = await postJson('/api/payments/verify', {
+                orderId: response.razorpay_order_id,
+                paymentId: response.razorpay_payment_id,
+                signature: response.razorpay_signature
+              });
+              routeUser(verified.user);
+            } catch (err) {
+              els.payError.textContent = err.message;
+              els.payError.hidden = false;
+            }
+          }
+        });
+        rzp.open();
+      } else {
+        pendingDemoOrderId = order.orderId;
+        els.demoCheckoutDialog.showModal();
+      }
+    } catch (err) {
+      els.payError.textContent = err.message;
+      els.payError.hidden = false;
+    } finally {
+      els.payNowBtn.disabled = false;
+    }
+  });
+
   els.confirmDemoPayBtn.addEventListener('click', async () => {
     if (!pendingDemoOrderId) return;
     els.confirmDemoPayBtn.disabled = true;
@@ -719,7 +597,7 @@
     }
   });
 
-  // 8. Bootstrap Session & Payment Config
+  // 9. Bootstrap Session & Payment Config
   async function loadPaymentConfig() {
     try {
       const res = await fetch('/api/payments/config', { credentials: 'same-origin' });

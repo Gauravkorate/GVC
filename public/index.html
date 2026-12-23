@@ -35,7 +35,7 @@
           Install App
         </button>
         <button id="logout-btn" type="button" class="btn btn-ghost btn-sm" hidden>
-          Sign out
+          Exit
         </button>
       </div>
     </div>
@@ -48,176 +48,76 @@
       <p class="muted-text">Preparing secure session…</p>
     </section>
 
-    <!-- VIEW 1: Trustworthy Auth (Sign In & Sign Up) -->
-    <section id="view-auth" class="view auth-view" hidden aria-labelledby="auth-heading">
+    <!-- VIEW 1: Direct Marketing Entry (Name + Gender + 18+ Terms -> ₹99 UPI Payment) -->
+    <section id="view-entry" class="view auth-view" hidden aria-labelledby="entry-heading">
       <div class="auth-shell">
         <div class="auth-card">
           <div class="auth-card-head">
             <span class="verified-pill">
               <span class="dot-live" aria-hidden="true"></span>
-              Live Video
+              Instant Live Video • No Sign Up Needed
             </span>
-            <h1 id="auth-heading" class="auth-title">Welcome to GirlVcallAI</h1>
-            <p class="auth-subtitle">1-on-1 live video with Girls.</p>
+            <h1 id="entry-heading" class="auth-title">Welcome to GirlVcallAI</h1>
+            <p class="auth-subtitle">Enter your name to continue straight to the ₹99 1-month UPI access pass and live video calls.</p>
           </div>
 
-          <div class="auth-tabs" role="tablist" aria-label="Account access">
-            <button id="tab-login" type="button" role="tab" aria-selected="true" aria-controls="panel-login"
-              class="auth-tab is-active">
-              Sign in
+          <div id="entry-server-error" class="server-alert" role="alert" hidden></div>
+
+          <form id="entry-form" class="auth-form" novalidate>
+            <div class="field">
+              <label for="entry-name">Your name</label>
+              <span id="entry-name-hint" class="hint">Shown to your random video call match</span>
+              <input type="text" id="entry-name" name="fullName" autocomplete="name" enterkeyhint="next" required
+                minlength="2" maxlength="80" placeholder="Enter your name" aria-describedby="entry-name-hint"
+                data-error="entry-name-error">
+              <div id="entry-name-error" class="error-msg">
+                <span role="img" aria-label="Error">❌</span> Please enter your name (at least 2 characters).
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="entry-gender">I am</label>
+              <select id="entry-gender" name="gender" required data-error="entry-gender-error">
+                <option value="">Select gender</option>
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+                <option value="other">Other</option>
+              </select>
+              <div id="entry-gender-error" class="error-msg">
+                <span role="img" aria-label="Error">❌</span> Please select an option.
+              </div>
+            </div>
+
+            <div class="field checkbox-field">
+              <label class="checkbox-label" for="entry-terms">
+                <input type="checkbox" id="entry-terms" name="acceptedTerms" required data-error="entry-terms-error">
+                <span>
+                  I confirm I am 18+ years old and agree to the
+                  <button type="button" class="link-btn terms-inline-link" data-open-dialog="dialog-terms">
+                    Terms &amp; Conditions
+                  </button>
+                  &amp; Privacy Policy (live calls connect me randomly with strangers — both men and women — and the ₹99 1-month fee supports site maintenance).
+                </span>
+              </label>
+              <div class="terms-agree-row">
+                <button type="button" class="btn btn-secondary btn-sm" data-open-dialog="dialog-terms">
+                  Read Full Terms &amp; Conditions
+                </button>
+              </div>
+              <div id="entry-terms-error" class="error-msg">
+                <span role="img" aria-label="Error">❌</span> You must confirm you are 18+ and agree to the Terms &amp; Conditions.
+              </div>
+            </div>
+
+            <button id="entry-submit-btn" type="submit" class="btn btn-primary btn-lg btn-block">
+              Continue to ₹99 1-Month Pass
             </button>
-            <button id="tab-signup" type="button" role="tab" aria-selected="false" aria-controls="panel-signup"
-              class="auth-tab">
-              Create account
+          </form>
+
+          <div class="restore-link-row">
+            <button type="button" class="link-btn" data-open-dialog="dialog-restore">
+              Already paid ₹99? Restore your pass with Order ID
             </button>
-          </div>
-
-          <div id="auth-server-error" class="server-alert" role="alert" hidden></div>
-
-          <!-- Sign In Form -->
-          <div id="panel-login" role="tabpanel" aria-labelledby="tab-login">
-            <form id="login-form" class="auth-form" novalidate>
-              <div class="field">
-                <label for="login-phone">Mobile number</label>
-                <span id="login-phone-hint" class="hint">10-digit mobile number (e.g. 9876543210 or
-                  +919876543210)</span>
-                <input type="tel" id="login-phone" name="phone" inputmode="tel" autocomplete="username"
-                  spellcheck="false" autocapitalize="none" enterkeyhint="next" required
-                  pattern="^(\+?91[\s\-]?)?[6-9]\d{9}$|^\+[1-9]\d{7,14}$" placeholder="e.g. 9876543210"
-                  aria-describedby="login-phone-hint" data-error="login-phone-error">
-                <div id="login-phone-error" class="error-msg">
-                  <span role="img" aria-label="Error">❌</span> Enter a valid 10-digit mobile number.
-                </div>
-              </div>
-
-              <div class="field">
-                <label for="login-password">Password</label>
-                <div class="password-wrap">
-                  <input type="password" id="login-password" name="password" autocomplete="current-password"
-                    enterkeyhint="done" required minlength="8" data-error="login-password-error">
-                  <button type="button" class="toggle-pw-btn" data-toggle-pw="login-password" aria-label="Show password"
-                    aria-pressed="false">
-                    Show
-                  </button>
-                </div>
-                <div id="login-password-error" class="error-msg">
-                  <span role="img" aria-label="Error">❌</span> Please enter your password (at least 8 characters).
-                </div>
-              </div>
-
-              <button id="login-submit-btn" type="submit" class="btn btn-primary btn-block">
-                Sign in
-              </button>
-            </form>
-          </div>
-
-          <!-- Sign Up Form -->
-          <div id="panel-signup" role="tabpanel" aria-labelledby="tab-signup" hidden>
-            <form id="signup-form" class="auth-form" novalidate>
-              <div class="field">
-                <label for="signup-name">Full name</label>
-                <span id="signup-name-hint" class="hint">Shown to your video call match</span>
-                <input type="text" id="signup-name" name="fullName" autocomplete="name" enterkeyhint="next" required
-                  minlength="2" maxlength="80" aria-describedby="signup-name-hint" data-error="signup-name-error">
-                <div id="signup-name-error" class="error-msg">
-                  <span role="img" aria-label="Error">❌</span> Please enter your name (at least 2 characters).
-                </div>
-              </div>
-
-              <div class="field">
-                <label for="signup-phone">Mobile number</label>
-                <span id="signup-phone-hint" class="hint">Verify with a 6-digit SMS code (e.g. 9876543210)</span>
-                <div class="phone-row">
-                  <input type="tel" id="signup-phone" name="phone" inputmode="tel" autocomplete="tel" spellcheck="false"
-                    autocapitalize="none" enterkeyhint="next" required
-                    pattern="^(\+?91[\s\-]?)?[6-9]\d{9}$|^\+[1-9]\d{7,14}$" placeholder="e.g. 9876543210"
-                    aria-describedby="signup-phone-hint" data-error="signup-phone-error">
-                  <button id="send-otp-btn" type="button" class="btn btn-secondary btn-sm phone-otp-btn">
-                    Send OTP
-                  </button>
-                </div>
-                <span id="phone-verified-badge" class="verified-inline-badge" hidden>✓ Mobile number verified</span>
-                <div id="signup-phone-error" class="error-msg">
-                  <span role="img" aria-label="Error">❌</span> Enter a valid 10-digit mobile number.
-                </div>
-              </div>
-
-              <div id="otp-verify-group" class="field otp-box" hidden>
-                <label for="signup-otp">Verification code</label>
-                <span id="signup-otp-hint" class="hint">Enter the 6-digit code sent to your mobile.</span>
-                <p id="demo-otp-hint" class="otp-demo-note" hidden></p>
-                <div class="phone-row">
-                  <input type="text" id="signup-otp" name="otp" inputmode="numeric" autocomplete="one-time-code"
-                    pattern="\d{6}" maxlength="6" placeholder="123456" aria-describedby="signup-otp-hint"
-                    data-error="signup-otp-error">
-                  <button id="verify-otp-btn" type="button" class="btn btn-primary btn-sm phone-otp-btn">
-                    Verify OTP
-                  </button>
-                </div>
-                <div id="signup-otp-error" class="error-msg">
-                  <span role="img" aria-label="Error">❌</span> Enter the 6-digit verification code.
-                </div>
-              </div>
-
-              <div class="field">
-                <label for="signup-password">New password</label>
-                <ul id="signup-password-rules" class="rules-list">
-                  <li>At least 8 characters</li>
-                  <li>Uppercase &amp; lowercase letter</li>
-                  <li>One number &amp; one symbol</li>
-                </ul>
-                <div class="password-wrap">
-                  <input type="password" id="signup-password" name="password" autocomplete="new-password"
-                    enterkeyhint="next" required minlength="8" pattern="(?=.*\d)(?=.*[a-z])(?=.*[A-Z])(?=.*[\W_]).{8,}"
-                    aria-describedby="signup-password-rules" data-error="signup-password-error">
-                  <button type="button" class="toggle-pw-btn" data-toggle-pw="signup-password"
-                    aria-label="Show password" aria-pressed="false">
-                    Show
-                  </button>
-                </div>
-                <div id="signup-password-error" class="error-msg">
-                  <span role="img" aria-label="Error">❌</span> Password doesn't meet all the requirements listed above.
-                </div>
-              </div>
-
-              <div class="field">
-                <label for="signup-gender">I am</label>
-                <select id="signup-gender" name="gender" required data-error="signup-gender-error">
-                  <option value="">Select gender</option>
-                  <option value="male">Male</option>
-                  <option value="female">Female</option>
-                  <option value="other">Other</option>
-                </select>
-                <div id="signup-gender-error" class="error-msg">
-                  <span role="img" aria-label="Error">❌</span> Please select an option.
-                </div>
-              </div>
-
-              <div class="field checkbox-field">
-                <label class="checkbox-label" for="signup-adult">
-                  <input type="checkbox" id="signup-adult" name="isAdult" required data-error="signup-adult-error">
-                  <span>
-                    I confirm I am 18+ years old and agree to the
-                    <button type="button" class="link-btn terms-inline-link" data-open-dialog="dialog-terms">
-                      Terms &amp; Conditions
-                    </button>
-                    &amp; Privacy Policy (including that live calls connect me randomly with strangers — both men and women — and the ₹99 fee supports site maintenance).
-                  </span>
-                </label>
-                <div class="terms-agree-row">
-                  <button type="button" class="btn btn-secondary btn-sm" data-open-dialog="dialog-terms">
-                    Read Full Terms &amp; Conditions
-                  </button>
-                </div>
-                <div id="signup-adult-error" class="error-msg">
-                  <span role="img" aria-label="Error">❌</span> You must confirm you are 18+ and agree to the Terms &amp; Conditions.
-                </div>
-              </div>
-
-              <button id="signup-submit-btn" type="submit" class="btn btn-primary btn-block">
-                Create account
-              </button>
-            </form>
           </div>
         </div>
 
@@ -285,7 +185,7 @@
 
         <h1 id="paywall-heading" class="paywall-title">Unlock Live 1-on-1 Video Calls</h1>
         <p class="paywall-subtitle">
-          Complete a one-time <strong>₹99</strong> verification pass to enter the live random video call lounge.
+          Complete a <strong>₹99</strong> 1-month (30-day) access pass to enter the live random video call lounge.
         </p>
 
         <div class="price-box">
@@ -293,7 +193,7 @@
             <span class="currency">₹</span>
             <span id="pay-amount-display" class="amount">99</span>
           </div>
-          <span class="price-note">One-time member pass • Instant activation</span>
+          <span class="price-note">1-month (30-day) pass • No auto-renewal</span>
         </div>
 
         <ul class="paywall-perks">
@@ -323,7 +223,8 @@
         </div>
 
         <p class="paywall-footnote">
-          Signed in with <strong id="paywall-user-phone"></strong>. Secured checkout verification.
+          Continuing as <strong id="paywall-user-name"></strong> • Secured checkout verification.
+          <button id="paywall-switch-btn" type="button" class="link-btn">Change details</button>
         </p>
       </div>
     </section>
@@ -351,8 +252,8 @@
             <button id="vcall-report-btn" type="button" class="icon-pill-btn" hidden aria-label="Report user">
               Report
             </button>
-            <button id="vcall-signout-btn" type="button" class="icon-pill-btn" aria-label="Sign out">
-              Sign out
+            <button id="vcall-signout-btn" type="button" class="icon-pill-btn" aria-label="Exit">
+              Exit
             </button>
           </div>
         </div>
@@ -370,6 +271,13 @@
               <button id="start-call-btn" type="button" class="btn btn-primary btn-lg btn-block">
                 Start Random Video Call
               </button>
+              <div id="vcall-pass-box" class="pass-id-box" hidden>
+                <div class="pass-id-row">
+                  <span>Save your Pass ID: <strong id="vcall-pass-id"></strong></span>
+                  <button id="copy-pass-btn" type="button" class="link-btn">Copy</button>
+                </div>
+                <span id="vcall-pass-expiry" class="pass-expiry-text" hidden></span>
+              </div>
             </div>
 
             <div id="lobby-searching-state" hidden>
@@ -388,6 +296,9 @@
               <h2 class="lobby-title">No Users Are Online Right Now</h2>
               <p id="no-users-message" class="lobby-desc">
                 No users are online right now. Please try again later to meet someone new.
+              </p>
+              <p class="no-users-subnote">
+                Your ₹99 1-month pass stays active until expiry whenever you come back.
               </p>
               <div class="no-users-actions">
                 <button id="retry-search-btn" type="button" class="btn btn-primary btn-block">
@@ -500,9 +411,9 @@
     <div class="dialog-body">
       <p>GirlVcallAI uses end-to-end encrypted WebRTC media streams for live 1-on-1 video and audio. Video calls are
         peer-to-peer and are never recorded on our servers.</p>
-      <p>Your mobile number and password are securely hashed, and session cookies are HTTP-only. Safety reports are
-        reviewed
-        only to prevent abuse and protect our 18+ community.</p>
+      <p>No password or phone OTP is required. Your display name, payment order ID, and encrypted HTTP-only session
+        cookie are used solely to manage your ₹99 pass. Safety reports are reviewed only to prevent abuse and protect
+        our 18+ community.</p>
     </div>
   </dialog>
 
@@ -535,21 +446,25 @@
       </section>
 
       <section class="legal-section">
-        <h3>3. Account Registration, Mobile OTP &amp; Security</h3>
+        <h3>3. Direct Access Pass &amp; Order ID Restoration</h3>
         <p>
-          Registration requires your Full Name, a valid Mobile Number verified via 6-digit SMS OTP, a strong password, and
-          explicit Terms acceptance. You are responsible for keeping your password and OTP private. Creating duplicate
-          accounts to evade moderation bans or platform safeguards is prohibited.
+          To keep access simple, GirlVcallAI lets you enter directly with your display name, gender, 18+ Terms
+          agreement, and ₹99 1-month pass payment without requiring a password or SMS OTP. Save your
+          <strong>Order / Pass ID</strong> shown after payment so you can restore your active 1-month pass if you clear
+          browser data or switch to the installed Chrome app. Creating duplicate passes to evade moderation bans is
+          prohibited.
         </p>
       </section>
 
       <section class="legal-section">
-        <h3>4. ₹99 Fee — Website Maintenance &amp; Operations</h3>
+        <h3>4. ₹99 1-Month (30-Day) Fee — Website Maintenance &amp; Operations</h3>
         <p>
-          The <strong>₹99 member access / subscription fee</strong> is collected solely to support <strong>maintaining
-          and operating the website</strong>, including server hosting, real-time WebSocket matchmaking, WebRTC video
-          relay bandwidth, SMS OTP verification, anti-spam protection, and safety moderation. Once activated, the pass
-          is non-transferable and non-refundable except for verified duplicate technical charges where access remained locked.
+          The <strong>₹99 member access pass</strong> grants <strong>1 month (30 days)</strong> of access from the date
+          of payment confirmation, with <strong>no auto-renewal</strong>. Once your 30-day pass expires, you can renew
+          manually for ₹99 if you wish to continue. This fee is collected solely to support <strong>maintaining and
+          operating the website</strong>, including server hosting, real-time WebSocket matchmaking, WebRTC video relay
+          bandwidth, anti-spam protection, and safety moderation. Once activated, the pass is non-transferable and
+          non-refundable except for verified duplicate technical charges where access remained locked.
         </p>
       </section>
 
@@ -645,8 +560,8 @@
     <div class="dialog-body">
       <div class="checkout-summary">
         <div>
-          <strong>GirlVcallAI Access Pass</strong>
-          <span class="muted-text">One-time verification</span>
+          <strong>GirlVcallAI 1-Month Access Pass</strong>
+          <span class="muted-text">Valid for 30 days • No auto-renewal</span>
         </div>
         <strong class="checkout-price">₹99.00</strong>
       </div>
@@ -671,8 +586,8 @@
     <div class="dialog-body">
       <div class="checkout-summary">
         <div>
-          <strong>GirlVcallAI Access Pass</strong>
-          <span class="muted-text">Instant UPI verification</span>
+          <strong>GirlVcallAI 1-Month Access Pass</strong>
+          <span class="muted-text">Valid for 30 days • Instant UPI verification</span>
         </div>
         <strong class="checkout-price">₹99.00</strong>
       </div>
@@ -694,6 +609,30 @@
         Complete ₹99 payment in the UPI QR window or your UPI app. Access unlocks automatically once confirmed.
       </p>
     </div>
+  </dialog>
+
+  <dialog id="dialog-restore" class="app-dialog" closedby="any" aria-labelledby="dialog-restore-title">
+    <div class="dialog-head">
+      <h2 id="dialog-restore-title">Restore Paid ₹99 Pass</h2>
+      <button type="button" class="dialog-close-btn" data-close-dialog aria-label="Close dialog">✕</button>
+    </div>
+    <form id="restore-form" class="dialog-body">
+      <p class="muted-text">
+        Already paid ₹99 earlier? Enter the Order / Pass ID shown after your payment to restore your active 1-month pass immediately.
+      </p>
+      <div id="restore-error" class="server-alert" role="alert" hidden></div>
+      <div class="field">
+        <label for="restore-order-id">Order / Pass ID</label>
+        <input type="text" id="restore-order-id" name="orderId" required maxlength="128"
+          placeholder="e.g. ORDAB12CD34EF56GH78" autocomplete="off">
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" data-close-dialog>Cancel</button>
+        <button id="restore-submit-btn" type="submit" class="btn btn-primary">
+          Restore Access
+        </button>
+      </div>
+    </form>
   </dialog>
 
   <script src="/js/vcall.js" defer></script>

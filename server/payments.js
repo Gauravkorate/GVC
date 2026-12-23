@@ -13,10 +13,10 @@ function createPaymentsModule(config, database, requireAuth) {
     enabled: config.enableRateLimiting
   });
 
-  function markOrderAsPaid(paymentRow, providerPaymentId) {
+  async function markOrderAsPaid(paymentRow, providerPaymentId) {
     const now = Date.now();
-    database.stmts.markPaymentPaid.run(providerPaymentId || `paid_${now}`, now, paymentRow.id);
-    database.stmts.markUserPaid.run(now, paymentRow.user_id);
+    await database.markPaymentPaid(providerPaymentId || `paid_${now}`, now, paymentRow.id);
+    await database.markUserPaid(now, paymentRow.user_id);
   }
 
   router.get('/config', (req, res) => {
@@ -29,262 +29,272 @@ function createPaymentsModule(config, database, requireAuth) {
     return res.json({
       amountInr: config.paymentAmountInr,
       amountPaise: config.paymentAmountPaise,
+      passDurationDays: config.passDurationDays,
       currency: 'INR',
       mode,
       keyId: !config.isUpiGatewayEnabled && config.isRazorpayEnabled ? config.razorpayKeyId : null
     });
   });
 
-  router.post('/create-order', paymentLimiter, requireAuth, async (req, res) => {
-    if (req.user.hasPaid) {
-      return res.json({ alreadyPaid: true, user: req.user });
-    }
-
-    const now = Date.now();
-
-    if (config.isUpiGatewayEnabled) {
-      try {
-        const clientOrderId = `GVC_${crypto.randomBytes(6).toString('hex')}`;
-        const payload = {
-          amount: config.paymentAmountInr,
-          client_order_id: clientOrderId
-        };
-        if (config.appBaseUrl && config.appBaseUrl.startsWith('https://')) {
-          payload.redirect_url = `${config.appBaseUrl}/?payment=return`;
-        }
-
-        const response = await fetch(`${config.upiGatewayUrl}/api/v1/orders`, {
-          method: 'POST',
-          headers: {
-            'X-Api-Key': config.upiGatewayApiKey,
-            'X-Api-Secret': config.upiGatewayApiSecret,
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-          },
-          body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(10000)
-        });
-
-        const body = await response.json().catch(() => ({}));
-        const orderData = body?.data;
-        if (!response.ok || !body?.success || !orderData?.order_id) {
-          return res.status(502).json({
-            error: body?.message || 'Unable to create UPI payment order.'
-          });
-        }
-
-        database.stmts.insertPayment.run(
-          crypto.randomUUID(),
-          req.user.id,
-          orderData.order_id,
-          config.paymentAmountPaise,
-          'INR',
-          'upi_gateway',
-          'created',
-          now
-        );
-
-        return res.json({
-          mode: 'upi_gateway',
-          orderId: orderData.order_id,
-          clientOrderId,
-          amount: config.paymentAmountPaise,
-          amountInr: config.paymentAmountInr,
-          currency: 'INR',
-          paymentUrl: orderData.payment_url || null,
-          upiIntent: orderData.upi_intent || null,
-          expiresAt: orderData.expires_at || null
-        });
-      } catch {
-        return res.status(502).json({
-          error: 'Unable to reach UPI payment gateway. Please try again.'
-        });
+  router.post('/create-order', paymentLimiter, requireAuth, async (req, res, next) => {
+    try {
+      if (req.user.hasPaid) {
+        return res.json({ alreadyPaid: true, user: req.user });
       }
-    }
 
-    if (config.isRazorpayEnabled) {
-      try {
-        const authHeader = Buffer.from(
-          `${config.razorpayKeyId}:${config.razorpayKeySecret}`,
-          'utf8'
-        ).toString('base64');
+      const now = Date.now();
 
-        const response = await fetch('https://api.razorpay.com/v1/orders', {
-          method: 'POST',
-          headers: {
-            'Authorization': `Basic ${authHeader}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            amount: config.paymentAmountPaise,
-            currency: 'INR',
-            receipt: `rcpt_${req.user.id.slice(0, 12)}_${now}`,
-            notes: { userId: req.user.id }
-          }),
-          signal: AbortSignal.timeout(10000)
-        });
+      if (config.isUpiGatewayEnabled) {
+        try {
+          const clientOrderId = `GVC_${crypto.randomBytes(6).toString('hex')}`;
+          const payload = {
+            amount: config.paymentAmountInr,
+            client_order_id: clientOrderId
+          };
+          if (config.appBaseUrl && config.appBaseUrl.startsWith('https://')) {
+            payload.redirect_url = `${config.appBaseUrl}/?payment=return`;
+          }
 
-        const data = await response.json();
-        if (!response.ok || !data.id) {
-          return res.status(502).json({
-            error: data?.error?.description || 'Unable to create Razorpay payment order.'
-          });
-        }
-
-        database.stmts.insertPayment.run(
-          crypto.randomUUID(),
-          req.user.id,
-          data.id,
-          config.paymentAmountPaise,
-          'INR',
-          'razorpay',
-          'created',
-          now
-        );
-
-        return res.json({
-          mode: 'razorpay',
-          keyId: config.razorpayKeyId,
-          orderId: data.id,
-          amount: data.amount,
-          amountInr: config.paymentAmountInr,
-          currency: data.currency || 'INR'
-        });
-      } catch (err) {
-        return res.status(502).json({
-          error: 'Payment gateway connection failed. Please try again.'
-        });
-      }
-    }
-
-    // Demo / Sandbox mode when Razorpay keys are not yet configured
-    if (config.nodeEnv === 'production' && !config.allowDemoPaymentsInProd) {
-      return res.status(503).json({
-        error: 'Live payment gateway is not configured.'
-      });
-    }
-
-    const demoOrderId = `order_demo_${crypto.randomBytes(8).toString('hex')}`;
-    database.stmts.insertPayment.run(
-      crypto.randomUUID(),
-      req.user.id,
-      demoOrderId,
-      config.paymentAmountPaise,
-      'INR',
-      'demo',
-      'created',
-      now
-    );
-
-    return res.json({
-      mode: 'demo',
-      orderId: demoOrderId,
-      amount: config.paymentAmountPaise,
-      amountInr: config.paymentAmountInr,
-      currency: 'INR'
-    });
-  });
-
-  router.get('/status/:orderId', requireAuth, async (req, res) => {
-    const orderId = String(req.params.orderId || '').trim();
-    if (!orderId) {
-      return res.status(400).json({ error: 'Missing order ID.' });
-    }
-
-    const paymentRow = database.stmts.getPaymentByOrderAndUser.get(orderId, req.user.id);
-    if (!paymentRow) {
-      return res.status(404).json({ error: 'Payment order not found.' });
-    }
-
-    if (paymentRow.status === 'paid') {
-      const updatedUser = database.stmts.getUserById.get(req.user.id);
-      return res.json({ paid: true, status: 'paid', user: database.sanitizeUser(updatedUser) });
-    }
-
-    if (paymentRow.mode === 'upi_gateway' && config.isUpiGatewayEnabled) {
-      try {
-        const response = await fetch(
-          `${config.upiGatewayUrl}/api/v1/orders/${encodeURIComponent(orderId)}`,
-          {
-            method: 'GET',
+          const response = await fetch(`${config.upiGatewayUrl}/api/v1/orders`, {
+            method: 'POST',
             headers: {
               'X-Api-Key': config.upiGatewayApiKey,
               'X-Api-Secret': config.upiGatewayApiSecret,
+              'Content-Type': 'application/json',
               'Accept': 'application/json'
             },
+            body: JSON.stringify(payload),
             signal: AbortSignal.timeout(10000)
+          });
+
+          const body = await response.json().catch(() => ({}));
+          const orderData = body?.data;
+          if (!response.ok || !body?.success || !orderData?.order_id) {
+            return res.status(502).json({
+              error: body?.message || 'Unable to create UPI payment order.'
+            });
           }
-        );
 
-        const body = await response.json().catch(() => ({}));
-        const remoteStatus = String(body?.data?.status || '').toLowerCase();
-        if (response.ok && remoteStatus === 'paid') {
-          const utr = String(body?.data?.utr || body?.data?.txn_id || '').trim();
-          markOrderAsPaid(paymentRow, utr || `upi_${orderId}`);
-          const updatedUser = database.stmts.getUserById.get(req.user.id);
-          return res.json({ paid: true, status: 'paid', user: database.sanitizeUser(updatedUser) });
+          await database.insertPayment(
+            crypto.randomUUID(),
+            req.user.id,
+            orderData.order_id,
+            config.paymentAmountPaise,
+            'INR',
+            'upi_gateway',
+            'created',
+            now
+          );
+
+          return res.json({
+            mode: 'upi_gateway',
+            orderId: orderData.order_id,
+            clientOrderId,
+            amount: config.paymentAmountPaise,
+            amountInr: config.paymentAmountInr,
+            currency: 'INR',
+            paymentUrl: orderData.payment_url || null,
+            upiIntent: orderData.upi_intent || null,
+            expiresAt: orderData.expires_at || null
+          });
+        } catch {
+          return res.status(502).json({
+            error: 'Unable to reach UPI payment gateway. Please try again.'
+          });
         }
-        return res.json({ paid: false, status: remoteStatus || paymentRow.status });
-      } catch {
-        return res.json({ paid: false, status: paymentRow.status });
       }
-    }
 
-    return res.json({ paid: false, status: paymentRow.status });
+      if (config.isRazorpayEnabled) {
+        try {
+          const authHeader = Buffer.from(
+            `${config.razorpayKeyId}:${config.razorpayKeySecret}`,
+            'utf8'
+          ).toString('base64');
+
+          const response = await fetch('https://api.razorpay.com/v1/orders', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Basic ${authHeader}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              amount: config.paymentAmountPaise,
+              currency: 'INR',
+              receipt: `rcpt_${req.user.id.slice(0, 12)}_${now}`,
+              notes: { userId: req.user.id }
+            }),
+            signal: AbortSignal.timeout(10000)
+          });
+
+          const data = await response.json();
+          if (!response.ok || !data.id) {
+            return res.status(502).json({
+              error: data?.error?.description || 'Unable to create Razorpay payment order.'
+            });
+          }
+
+          await database.insertPayment(
+            crypto.randomUUID(),
+            req.user.id,
+            data.id,
+            config.paymentAmountPaise,
+            'INR',
+            'razorpay',
+            'created',
+            now
+          );
+
+          return res.json({
+            mode: 'razorpay',
+            keyId: config.razorpayKeyId,
+            orderId: data.id,
+            amount: data.amount,
+            amountInr: config.paymentAmountInr,
+            currency: data.currency || 'INR'
+          });
+        } catch {
+          return res.status(502).json({
+            error: 'Payment gateway connection failed. Please try again.'
+          });
+        }
+      }
+
+      // Demo / Sandbox mode when live gateways are not yet configured
+      if (config.nodeEnv === 'production' && !config.allowDemoPaymentsInProd) {
+        return res.status(503).json({
+          error: 'Live payment gateway is not configured.'
+        });
+      }
+
+      const demoOrderId = `order_demo_${crypto.randomBytes(8).toString('hex')}`;
+      await database.insertPayment(
+        crypto.randomUUID(),
+        req.user.id,
+        demoOrderId,
+        config.paymentAmountPaise,
+        'INR',
+        'demo',
+        'created',
+        now
+      );
+
+      return res.json({
+        mode: 'demo',
+        orderId: demoOrderId,
+        amount: config.paymentAmountPaise,
+        amountInr: config.paymentAmountInr,
+        currency: 'INR'
+      });
+    } catch (err) {
+      return next(err);
+    }
   });
 
-  router.post('/verify', paymentLimiter, requireAuth, (req, res) => {
-    const orderId = String(req.body?.orderId || '').trim();
-    const paymentId = String(req.body?.paymentId || '').trim();
-    const signature = String(req.body?.signature || '').trim();
-
-    if (!orderId) {
-      return res.status(400).json({ error: 'Missing payment order ID.' });
-    }
-
-    const paymentRow = database.stmts.getPaymentByOrderAndUser.get(orderId, req.user.id);
-    if (!paymentRow) {
-      return res.status(404).json({ error: 'Payment order not found for your account.' });
-    }
-
-    if (paymentRow.status === 'paid') {
-      const updatedUser = database.stmts.getUserById.get(req.user.id);
-      return res.json({ verified: true, user: database.sanitizeUser(updatedUser) });
-    }
-
-    if (paymentRow.mode === 'razorpay') {
-      if (!paymentId || !signature || !config.isRazorpayEnabled) {
-        return res.status(400).json({ error: 'Invalid payment verification payload.' });
+  router.get('/status/:orderId', requireAuth, async (req, res, next) => {
+    try {
+      const orderId = String(req.params.orderId || '').trim();
+      if (!orderId) {
+        return res.status(400).json({ error: 'Missing order ID.' });
       }
-      const expected = crypto
-        .createHmac('sha256', config.razorpayKeySecret)
-        .update(`${orderId}|${paymentId}`)
-        .digest('hex');
 
-      const sigBuf = Buffer.from(signature, 'utf8');
-      const expBuf = Buffer.from(expected, 'utf8');
-      if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
-        return res.status(400).json({ error: 'Payment signature verification failed.' });
+      const paymentRow = await database.getPaymentByOrderAndUser(orderId, req.user.id);
+      if (!paymentRow) {
+        return res.status(404).json({ error: 'Payment order not found.' });
       }
-    } else if (paymentRow.mode === 'demo') {
-      // Demo sandbox mode confirmation
-      if (config.isRazorpayEnabled || (config.nodeEnv === 'production' && !config.allowDemoPaymentsInProd)) {
-        return res.status(403).json({ error: 'Demo payment cannot be verified in this environment.' });
+
+      if (paymentRow.status === 'paid') {
+        const updatedUser = await database.getUserById(req.user.id);
+        return res.json({ paid: true, status: 'paid', user: await database.sanitizeUser(updatedUser) });
       }
-    } else {
-      return res.status(400).json({ error: 'Unsupported payment mode.' });
+
+      if (paymentRow.mode === 'upi_gateway' && config.isUpiGatewayEnabled) {
+        try {
+          const response = await fetch(
+            `${config.upiGatewayUrl}/api/v1/orders/${encodeURIComponent(orderId)}`,
+            {
+              method: 'GET',
+              headers: {
+                'X-Api-Key': config.upiGatewayApiKey,
+                'X-Api-Secret': config.upiGatewayApiSecret,
+                'Accept': 'application/json'
+              },
+              signal: AbortSignal.timeout(10000)
+            }
+          );
+
+          const body = await response.json().catch(() => ({}));
+          const remoteStatus = String(body?.data?.status || '').toLowerCase();
+          if (response.ok && remoteStatus === 'paid') {
+            const utr = String(body?.data?.utr || body?.data?.txn_id || '').trim();
+            await markOrderAsPaid(paymentRow, utr || `upi_${orderId}`);
+            const updatedUser = await database.getUserById(req.user.id);
+            return res.json({ paid: true, status: 'paid', user: await database.sanitizeUser(updatedUser) });
+          }
+          return res.json({ paid: false, status: remoteStatus || paymentRow.status });
+        } catch {
+          return res.json({ paid: false, status: paymentRow.status });
+        }
+      }
+
+      return res.json({ paid: false, status: paymentRow.status });
+    } catch (err) {
+      return next(err);
     }
-
-    const now = Date.now();
-    const finalPaymentId = paymentId || `pay_demo_${crypto.randomBytes(6).toString('hex')}`;
-    database.stmts.markPaymentPaid.run(finalPaymentId, now, paymentRow.id);
-    database.stmts.markUserPaid.run(now, req.user.id);
-
-    const updatedUser = database.stmts.getUserById.get(req.user.id);
-    return res.json({ verified: true, user: database.sanitizeUser(updatedUser) });
   });
 
-  function handleUpiGatewayWebhook(req, res, rawBody) {
+  router.post('/verify', paymentLimiter, requireAuth, async (req, res, next) => {
+    try {
+      const orderId = String(req.body?.orderId || '').trim();
+      const paymentId = String(req.body?.paymentId || '').trim();
+      const signature = String(req.body?.signature || '').trim();
+
+      if (!orderId) {
+        return res.status(400).json({ error: 'Missing payment order ID.' });
+      }
+
+      const paymentRow = await database.getPaymentByOrderAndUser(orderId, req.user.id);
+      if (!paymentRow) {
+        return res.status(404).json({ error: 'Payment order not found for your account.' });
+      }
+
+      if (paymentRow.status === 'paid') {
+        const updatedUser = await database.getUserById(req.user.id);
+        return res.json({ verified: true, user: await database.sanitizeUser(updatedUser) });
+      }
+
+      if (paymentRow.mode === 'razorpay') {
+        if (!paymentId || !signature || !config.isRazorpayEnabled) {
+          return res.status(400).json({ error: 'Invalid payment verification payload.' });
+        }
+        const expected = crypto
+          .createHmac('sha256', config.razorpayKeySecret)
+          .update(`${orderId}|${paymentId}`)
+          .digest('hex');
+
+        const sigBuf = Buffer.from(signature, 'utf8');
+        const expBuf = Buffer.from(expected, 'utf8');
+        if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+          return res.status(400).json({ error: 'Payment signature verification failed.' });
+        }
+      } else if (paymentRow.mode === 'demo') {
+        if (config.isRazorpayEnabled || (config.nodeEnv === 'production' && !config.allowDemoPaymentsInProd)) {
+          return res.status(403).json({ error: 'Demo payment cannot be verified in this environment.' });
+        }
+      } else {
+        return res.status(400).json({ error: 'Unsupported payment mode.' });
+      }
+
+      const finalPaymentId = paymentId || `pay_demo_${crypto.randomBytes(6).toString('hex')}`;
+      await markOrderAsPaid(paymentRow, finalPaymentId);
+
+      const updatedUser = await database.getUserById(req.user.id);
+      return res.json({ verified: true, user: await database.sanitizeUser(updatedUser) });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  async function handleUpiGatewayWebhook(req, res, rawBody) {
     if (!config.upiGatewayWebhookSecret) {
       return res.status(503).json({ error: 'UPI Gateway webhook secret not configured.' });
     }
@@ -323,8 +333,8 @@ function createPaymentsModule(config, database, requireAuth) {
 
     const eventId = String(event?.event_id || req.headers['x-event-id'] || '').trim();
     if (eventId) {
-      const result = database.stmts.insertWebhookEvent.run(eventId, Date.now());
-      if (result.changes === 0) {
+      const inserted = await database.insertWebhookEvent(eventId, Date.now());
+      if (!inserted) {
         return res.json({ received: true, duplicate: true });
       }
     }
@@ -335,9 +345,9 @@ function createPaymentsModule(config, database, requireAuth) {
       const orderId = String(orderObj?.order_id || event?.order_id || '').trim();
       const utr = String(orderObj?.utr || orderObj?.txn_id || '').trim();
       if (orderId) {
-        const paymentRow = database.stmts.getPaymentByOrderId.get(orderId);
+        const paymentRow = await database.getPaymentByOrderId(orderId);
         if (paymentRow && paymentRow.status !== 'paid') {
-          markOrderAsPaid(paymentRow, utr || `upi_wh_${orderId}`);
+          await markOrderAsPaid(paymentRow, utr || `upi_wh_${orderId}`);
         }
       }
     }
@@ -345,61 +355,65 @@ function createPaymentsModule(config, database, requireAuth) {
     return res.json({ received: true });
   }
 
-  function handleWebhook(req, res) {
-    const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from('');
-    if (rawBody.length === 0) {
-      return res.status(400).json({ error: 'Missing webhook body.' });
-    }
-
-    if (req.headers['x-signature']) {
-      return handleUpiGatewayWebhook(req, res, rawBody);
-    }
-
-    if (!config.razorpayWebhookSecret) {
-      return res.status(503).json({ error: 'Webhook secret not configured.' });
-    }
-
-    const signature = String(req.headers['x-razorpay-signature'] || '').trim();
-    if (!signature) {
-      return res.status(400).json({ error: 'Missing webhook signature.' });
-    }
-
-    const expected = crypto
-      .createHmac('sha256', config.razorpayWebhookSecret)
-      .update(rawBody)
-      .digest('hex');
-
-    const sigBuf = Buffer.from(signature, 'utf8');
-    const expBuf = Buffer.from(expected, 'utf8');
-    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
-      return res.status(400).json({ error: 'Invalid webhook signature.' });
-    }
-
-    let event;
+  async function handleWebhook(req, res, next) {
     try {
-      event = JSON.parse(rawBody.toString('utf8'));
-    } catch {
-      return res.status(400).json({ error: 'Invalid JSON webhook payload.' });
-    }
+      const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from('');
+      if (rawBody.length === 0) {
+        return res.status(400).json({ error: 'Missing webhook body.' });
+      }
 
-    if (event.event === 'payment.captured' || event.event === 'order.paid') {
-      const paymentEntity = event.payload?.payment?.entity;
-      const orderEntity = event.payload?.order?.entity;
-      const orderId = String(paymentEntity?.order_id || orderEntity?.id || '').trim();
-      const paymentId = String(paymentEntity?.id || '').trim();
+      if (req.headers['x-signature']) {
+        return await handleUpiGatewayWebhook(req, res, rawBody);
+      }
 
-      if (orderId) {
-        const paymentRow = database.stmts.getPaymentByOrderId.get(orderId);
-        if (paymentRow && paymentRow.status !== 'paid') {
-          const paidAmount = Number(paymentEntity?.amount ?? orderEntity?.amount_paid ?? paymentRow.amount_paise);
-          if (paidAmount >= paymentRow.amount_paise) {
-            markOrderAsPaid(paymentRow, paymentId || `wh_${Date.now()}`);
+      if (!config.razorpayWebhookSecret) {
+        return res.status(503).json({ error: 'Webhook secret not configured.' });
+      }
+
+      const signature = String(req.headers['x-razorpay-signature'] || '').trim();
+      if (!signature) {
+        return res.status(400).json({ error: 'Missing webhook signature.' });
+      }
+
+      const expected = crypto
+        .createHmac('sha256', config.razorpayWebhookSecret)
+        .update(rawBody)
+        .digest('hex');
+
+      const sigBuf = Buffer.from(signature, 'utf8');
+      const expBuf = Buffer.from(expected, 'utf8');
+      if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+        return res.status(400).json({ error: 'Invalid webhook signature.' });
+      }
+
+      let event;
+      try {
+        event = JSON.parse(rawBody.toString('utf8'));
+      } catch {
+        return res.status(400).json({ error: 'Invalid JSON webhook payload.' });
+      }
+
+      if (event.event === 'payment.captured' || event.event === 'order.paid') {
+        const paymentEntity = event.payload?.payment?.entity;
+        const orderEntity = event.payload?.order?.entity;
+        const orderId = String(paymentEntity?.order_id || orderEntity?.id || '').trim();
+        const paymentId = String(paymentEntity?.id || '').trim();
+
+        if (orderId) {
+          const paymentRow = await database.getPaymentByOrderId(orderId);
+          if (paymentRow && paymentRow.status !== 'paid') {
+            const paidAmount = Number(paymentEntity?.amount ?? orderEntity?.amount_paid ?? paymentRow.amount_paise);
+            if (paidAmount >= paymentRow.amount_paise) {
+              await markOrderAsPaid(paymentRow, paymentId || `wh_${Date.now()}`);
+            }
           }
         }
       }
-    }
 
-    return res.json({ received: true });
+      return res.json({ received: true });
+    } catch (err) {
+      return next(err);
+    }
   }
 
   return {

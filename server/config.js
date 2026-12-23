@@ -8,6 +8,7 @@ function loadConfig(overrides = {}) {
   const port = Number(overrides.port ?? process.env.PORT ?? 3000);
   const dailyCallLimit = Math.max(1, Number(overrides.dailyCallLimit ?? process.env.DAILY_CALL_LIMIT ?? 11));
   const cooldownHours = Math.max(1, Number(overrides.cooldownHours ?? process.env.COOLDOWN_HOURS ?? 24));
+  const passDurationDays = Math.max(1, Number(overrides.passDurationDays ?? process.env.PASS_DURATION_DAYS ?? 30));
   const searchTimeoutMs = Math.max(100, Number(overrides.searchTimeoutMs ?? process.env.SEARCH_TIMEOUT_MS ?? 20000));
   const paymentAmountInr = Math.max(1, Number(overrides.paymentAmountInr ?? process.env.PAYMENT_AMOUNT_INR ?? 99));
   const razorpayKeyId = String(overrides.razorpayKeyId ?? process.env.RAZORPAY_KEY_ID ?? '').trim();
@@ -17,9 +18,13 @@ function loadConfig(overrides = {}) {
   const turnUsername = String(overrides.turnUsername ?? process.env.TURN_USERNAME ?? '').trim();
   const turnCredential = String(overrides.turnCredential ?? process.env.TURN_CREDENTIAL ?? '').trim();
 
-  const twilioAccountSid = String(overrides.twilioAccountSid ?? process.env.TWILIO_ACCOUNT_SID ?? '').trim();
-  const twilioAuthToken = String(overrides.twilioAuthToken ?? process.env.TWILIO_AUTH_TOKEN ?? '').trim();
-  const twilioFromNumber = String(overrides.twilioFromNumber ?? process.env.TWILIO_FROM_NUMBER ?? '').trim();
+  const dbHost = String(overrides.dbHost ?? process.env.DB_HOST ?? '').trim();
+  const dbPort = Number(overrides.dbPort ?? process.env.DB_PORT ?? 4000);
+  const dbName = String(overrides.dbName ?? process.env.DB_DATABASE ?? '').trim();
+  const dbUser = String(overrides.dbUser ?? process.env.DB_USERNAME ?? '').trim();
+  const dbPassword = String(overrides.dbPassword ?? process.env.DB_PASSWORD ?? '');
+  const dbSsl = String(overrides.dbSsl ?? process.env.DB_SSL ?? 'true').toLowerCase() !== 'false';
+
   const razorpayWebhookSecret = String(
     overrides.razorpayWebhookSecret ?? process.env.RAZORPAY_WEBHOOK_SECRET ?? ''
   ).trim();
@@ -43,9 +48,6 @@ function loadConfig(overrides = {}) {
     : true;
   const authRateLimitMax = Math.max(1, Number(overrides.authRateLimitMax ?? 15));
   const nodeEnv = overrides.nodeEnv ?? process.env.NODE_ENV ?? 'development';
-  const otpResendCooldownMs = Number(
-    overrides.otpResendCooldownMs ?? (nodeEnv === 'test' ? 0 : 30000)
-  );
 
   const rawSecret = overrides.sessionSecret ?? process.env.SESSION_SECRET;
   const sessionSecret = String(
@@ -66,6 +68,8 @@ function loadConfig(overrides = {}) {
     sessionSecret,
     dailyCallLimit,
     cooldownMs: cooldownHours * 60 * 60 * 1000,
+    passDurationDays,
+    passDurationMs: passDurationDays * 24 * 60 * 60 * 1000,
     searchTimeoutMs,
     paymentAmountInr,
     paymentAmountPaise: paymentAmountInr * 100,
@@ -83,11 +87,13 @@ function loadConfig(overrides = {}) {
     allowedOrigins,
     enableRateLimiting,
     authRateLimitMax,
-    twilioAccountSid,
-    twilioAuthToken,
-    twilioFromNumber,
-    isSmsEnabled: Boolean(twilioAccountSid && twilioAuthToken && twilioFromNumber),
-    otpResendCooldownMs,
+    dbHost,
+    dbPort,
+    dbName,
+    dbUser,
+    dbPassword,
+    dbSsl,
+    useMysql: Boolean(dbHost && dbName && dbUser),
     turnConfig: turnUrl
       ? { urls: turnUrl, username: turnUsername, credential: turnCredential }
       : null,

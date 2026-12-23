@@ -69,21 +69,21 @@ function attachMatchmaking(server, config, database, auth) {
     }
   }
 
-  function endActiveRoom(initiatorId, notifyPartnerReason = 'left') {
+  async function endActiveRoom(initiatorId, notifyPartnerReason = 'left') {
     const state = sessions.get(initiatorId);
     if (!state || !state.roomId) {
-      return { initiatorStatus: database.checkAndRefreshCooldown(initiatorId) };
+      return { initiatorStatus: await database.checkAndRefreshCooldown(initiatorId) };
     }
 
     const roomId = state.roomId;
     const partnerId = state.partnerId;
 
-    database.stmts.endCallLog.run(Date.now(), roomId);
+    await database.endCallLog(Date.now(), roomId);
 
     state.roomId = null;
     state.partnerId = null;
 
-    const initiatorStatus = database.finalizeCallForLimit(initiatorId);
+    const initiatorStatus = await database.finalizeCallForLimit(initiatorId);
 
     if (partnerId) {
       const partnerState = sessions.get(partnerId);
@@ -91,7 +91,7 @@ function attachMatchmaking(server, config, database, auth) {
         partnerState.roomId = null;
         partnerState.partnerId = null;
       }
-      const partnerStatus = database.finalizeCallForLimit(partnerId);
+      const partnerStatus = await database.finalizeCallForLimit(partnerId);
       if (partnerState && partnerState.ws) {
         sendJson(partnerState.ws, {
           type: 'partner-left',
@@ -105,12 +105,12 @@ function attachMatchmaking(server, config, database, auth) {
     return { initiatorStatus };
   }
 
-  function tryMatch(userId) {
+  async function tryMatch(userId) {
     const state = sessions.get(userId);
     if (!state || !state.ws || state.ws.readyState !== WebSocket.OPEN) return false;
     if (state.roomId) return false;
 
-    const selfStatus = database.checkAndRefreshCooldown(userId);
+    const selfStatus = await database.checkAndRefreshCooldown(userId);
     if (selfStatus.inCooldown) {
       clearSearchTimer(state);
       removeFromQueue(userId);
@@ -133,7 +133,7 @@ function attachMatchmaking(server, config, database, auth) {
         continue;
       }
 
-      const cStatus = database.checkAndRefreshCooldown(candidateId);
+      const cStatus = await database.checkAndRefreshCooldown(candidateId);
       if (cStatus.inCooldown) {
         clearSearchTimer(cState);
         removeFromQueue(candidateId);
@@ -158,21 +158,27 @@ function attachMatchmaking(server, config, database, auth) {
     if (!partnerId) return false;
 
     const partnerState = sessions.get(partnerId);
+    if (!partnerState || partnerState.roomId || state.roomId) return false;
+
     clearSearchTimer(state);
     clearSearchTimer(partnerState);
     removeFromQueue(userId);
     removeFromQueue(partnerId);
 
-    const userRow = database.stmts.getUserById.get(userId);
-    const partnerRow = database.stmts.getUserById.get(partnerId);
+    const [userRow, partnerRow] = await Promise.all([
+      database.getUserById(userId),
+      database.getUserById(partnerId)
+    ]);
     if (!userRow || !partnerRow) return false;
 
     const roomId = crypto.randomUUID();
     const now = Date.now();
 
-    database.stmts.insertCallLog.run(crypto.randomUUID(), roomId, userId, partnerId, now);
-    database.recordMatchedCall(userId);
-    database.recordMatchedCall(partnerId);
+    await database.insertCallLog(crypto.randomUUID(), roomId, userId, partnerId, now);
+    await Promise.all([
+      database.recordMatchedCall(userId),
+      database.recordMatchedCall(partnerId)
+    ]);
 
     state.roomId = roomId;
     state.partnerId = partnerId;
@@ -205,15 +211,31 @@ function attachMatchmaking(server, config, database, auth) {
     return true;
   }
 
-  function handleJoinQueue(userId) {
+  async function handleJoinQueue(userId) {
     const state = sessions.get(userId);
     if (!state || !state.ws) return;
 
-    if (state.roomId) {
-      endActiveRoom(userId, 'next');
+    const userRow = await database.getUserById(userId);
+    if (!database.isPassActive(userRow)) {
+      clearSearchTimer(state);
+      removeFromQueue(userId);
+      const expired = Boolean(userRow && Number(userRow.has_paid));
+      sendJson(state.ws, {
+        type: 'error',
+        code: 'PAYMENT_REQUIRED',
+        message: expired
+          ? 'Your 1-month pass has expired. Please renew for ₹99 to continue.'
+          : 'Complete the ₹99 1-month access pass before starting video calls.'
+      });
+      state.ws.close(4402, 'Payment required');
+      return;
     }
 
-    const status = database.checkAndRefreshCooldown(userId);
+    if (state.roomId) {
+      await endActiveRoom(userId, 'next');
+    }
+
+    const status = await database.checkAndRefreshCooldown(userId);
     if (status.inCooldown) {
       clearSearchTimer(state);
       removeFromQueue(userId);
@@ -229,189 +251,201 @@ function attachMatchmaking(server, config, database, auth) {
     }
 
     sendJson(state.ws, { type: 'searching' });
-    if (!tryMatch(userId)) {
+    const matched = await tryMatch(userId);
+    if (!matched && queue.includes(userId)) {
       scheduleSearchTimeout(userId);
     }
   }
 
-  wss.on('connection', (ws, req) => {
-    if (!isAllowedWsOrigin(req, config)) {
-      sendJson(ws, { type: 'error', code: 'FORBIDDEN_ORIGIN', message: 'Connection origin not allowed.' });
-      ws.close(4403, 'Origin not allowed');
-      return;
-    }
-
-    const userRow = auth.parseSessionFromCookieHeader(req.headers.cookie);
-    if (!userRow) {
-      sendJson(ws, { type: 'error', code: 'UNAUTHENTICATED', message: 'Please sign in first.' });
-      ws.close(4401, 'Unauthenticated');
-      return;
-    }
-
-    if (!userRow.has_paid) {
-      sendJson(ws, {
-        type: 'error',
-        code: 'PAYMENT_REQUIRED',
-        message: 'Complete the ₹99 access pass before starting video calls.'
-      });
-      ws.close(4402, 'Payment required');
-      return;
-    }
-
-    const userId = userRow.id;
-    const state = getOrCreateSession(userId);
-
-    if (state.ws && state.ws !== ws && state.ws.readyState === WebSocket.OPEN) {
-      state.ws.close(4000, 'Session opened in another window');
-    }
-    state.ws = ws;
-
-    const status = database.checkAndRefreshCooldown(userId);
-    if (status.inCooldown) {
-      sendJson(ws, {
-        type: 'access-cooldown',
-        cooldownUntil: status.cooldownUntil
-      });
-    } else {
-      sendJson(ws, {
-        type: 'ready',
-        user: database.sanitizeUser(userRow)
-      });
-    }
-
-    let msgWindowStart = Date.now();
-    let msgWindowCount = 0;
-
-    ws.on('message', (raw) => {
-      const nowMs = Date.now();
-      if (nowMs - msgWindowStart > 10000) {
-        msgWindowStart = nowMs;
-        msgWindowCount = 0;
-      }
-      msgWindowCount += 1;
-      if (config.enableRateLimiting && msgWindowCount > 60) {
-        sendJson(ws, { type: 'error', code: 'RATE_LIMITED', message: 'Too many messages.' });
-        ws.close(4429, 'Rate limit exceeded');
+  wss.on('connection', async (ws, req) => {
+    try {
+      if (!isAllowedWsOrigin(req, config)) {
+        sendJson(ws, { type: 'error', code: 'FORBIDDEN_ORIGIN', message: 'Connection origin not allowed.' });
+        ws.close(4403, 'Origin not allowed');
         return;
       }
 
-      let msg;
-      try {
-        msg = JSON.parse(raw.toString('utf8'));
-      } catch {
+      const userRow = await auth.parseSessionFromCookieHeader(req.headers.cookie);
+      if (!userRow) {
+        sendJson(ws, { type: 'error', code: 'UNAUTHENTICATED', message: 'Please enter your details first.' });
+        ws.close(4401, 'Unauthenticated');
         return;
       }
-      if (!msg || typeof msg.type !== 'string') return;
 
-      switch (msg.type) {
-        case 'join-queue': {
-          handleJoinQueue(userId);
-          break;
-        }
-
-        case 'leave-queue': {
-          clearSearchTimer(state);
-          removeFromQueue(userId);
-          sendJson(ws, { type: 'idle' });
-          break;
-        }
-
-        case 'next-partner': {
-          handleJoinQueue(userId);
-          break;
-        }
-
-        case 'end-call': {
-          clearSearchTimer(state);
-          removeFromQueue(userId);
-          const { initiatorStatus } = endActiveRoom(userId, 'ended');
-          if (initiatorStatus.inCooldown) {
-            sendJson(ws, {
-              type: 'access-cooldown',
-              cooldownUntil: initiatorStatus.cooldownUntil
-            });
-          } else {
-            sendJson(ws, { type: 'call-ended' });
-          }
-          break;
-        }
-
-        case 'report-user': {
-          const reason = String(msg.reason || 'Inappropriate behavior').trim().slice(0, 200) || 'Inappropriate behavior';
-          if (state.partnerId) {
-            database.stmts.insertReport.run(
-              crypto.randomUUID(),
-              userId,
-              state.partnerId,
-              state.roomId || null,
-              reason,
-              Date.now()
-            );
-          }
-          clearSearchTimer(state);
-          removeFromQueue(userId);
-          const { initiatorStatus } = endActiveRoom(userId, 'reported');
-          sendJson(ws, { type: 'report-submitted' });
-          if (initiatorStatus.inCooldown) {
-            sendJson(ws, {
-              type: 'access-cooldown',
-              cooldownUntil: initiatorStatus.cooldownUntil
-            });
-          } else {
-            handleJoinQueue(userId);
-          }
-          break;
-        }
-
-        case 'webrtc-offer':
-        case 'webrtc-answer':
-        case 'webrtc-ice':
-        case 'chat-message': {
-          if (!state.roomId || !state.partnerId) break;
-          if (!msg.roomId || msg.roomId !== state.roomId) break;
-
-          const partnerState = sessions.get(state.partnerId);
-          if (!partnerState || !partnerState.ws || partnerState.roomId !== state.roomId) break;
-
-          if (msg.type === 'chat-message') {
-            const text = String(msg.text || '').trim().slice(0, 500);
-            if (!text) break;
-            sendJson(partnerState.ws, {
-              type: 'chat-message',
-              roomId: state.roomId,
-              text,
-              sentAt: Date.now()
-            });
-          } else {
-            sendJson(partnerState.ws, {
-              type: msg.type,
-              roomId: state.roomId,
-              payload: msg.payload
-            });
-          }
-          break;
-        }
-
-        case 'ping': {
-          sendJson(ws, { type: 'pong' });
-          break;
-        }
-
-        default:
-          break;
+      if (!database.isPassActive(userRow)) {
+        const expired = Boolean(Number(userRow.has_paid));
+        sendJson(ws, {
+          type: 'error',
+          code: 'PAYMENT_REQUIRED',
+          message: expired
+            ? 'Your 1-month pass has expired. Please renew for ₹99 to continue.'
+            : 'Complete the ₹99 1-month access pass before starting video calls.'
+        });
+        ws.close(4402, 'Payment required');
+        return;
       }
-    });
 
-    ws.on('close', () => {
-      if (state.ws === ws) {
-        state.ws = null;
-        clearSearchTimer(state);
-        removeFromQueue(userId);
-        if (state.roomId) {
-          endActiveRoom(userId, 'disconnected');
-        }
+      const userId = userRow.id;
+      const state = getOrCreateSession(userId);
+
+      if (state.ws && state.ws !== ws && state.ws.readyState === WebSocket.OPEN) {
+        state.ws.close(4000, 'Session opened in another window');
       }
-    });
+      state.ws = ws;
+
+      const status = await database.checkAndRefreshCooldown(userId);
+      if (status.inCooldown) {
+        sendJson(ws, {
+          type: 'access-cooldown',
+          cooldownUntil: status.cooldownUntil
+        });
+      } else {
+        sendJson(ws, {
+          type: 'ready',
+          user: await database.sanitizeUser(userRow)
+        });
+      }
+
+      let msgWindowStart = Date.now();
+      let msgWindowCount = 0;
+
+      ws.on('message', async (raw) => {
+        try {
+          const nowMs = Date.now();
+          if (nowMs - msgWindowStart > 10000) {
+            msgWindowStart = nowMs;
+            msgWindowCount = 0;
+          }
+          msgWindowCount += 1;
+          if (config.enableRateLimiting && msgWindowCount > 60) {
+            sendJson(ws, { type: 'error', code: 'RATE_LIMITED', message: 'Too many messages.' });
+            ws.close(4429, 'Rate limit exceeded');
+            return;
+          }
+
+          let msg;
+          try {
+            msg = JSON.parse(raw.toString('utf8'));
+          } catch {
+            return;
+          }
+          if (!msg || typeof msg.type !== 'string') return;
+
+          switch (msg.type) {
+            case 'join-queue': {
+              await handleJoinQueue(userId);
+              break;
+            }
+
+            case 'leave-queue': {
+              clearSearchTimer(state);
+              removeFromQueue(userId);
+              sendJson(ws, { type: 'idle' });
+              break;
+            }
+
+            case 'next-partner': {
+              await handleJoinQueue(userId);
+              break;
+            }
+
+            case 'end-call': {
+              clearSearchTimer(state);
+              removeFromQueue(userId);
+              const { initiatorStatus } = await endActiveRoom(userId, 'ended');
+              if (initiatorStatus.inCooldown) {
+                sendJson(ws, {
+                  type: 'access-cooldown',
+                  cooldownUntil: initiatorStatus.cooldownUntil
+                });
+              } else {
+                sendJson(ws, { type: 'call-ended' });
+              }
+              break;
+            }
+
+            case 'report-user': {
+              const reason = String(msg.reason || 'Inappropriate behavior').trim().slice(0, 200) || 'Inappropriate behavior';
+              if (state.partnerId) {
+                await database.insertReport(
+                  crypto.randomUUID(),
+                  userId,
+                  state.partnerId,
+                  state.roomId || null,
+                  reason,
+                  Date.now()
+                );
+              }
+              clearSearchTimer(state);
+              removeFromQueue(userId);
+              const { initiatorStatus } = await endActiveRoom(userId, 'reported');
+              sendJson(ws, { type: 'report-submitted' });
+              if (initiatorStatus.inCooldown) {
+                sendJson(ws, {
+                  type: 'access-cooldown',
+                  cooldownUntil: initiatorStatus.cooldownUntil
+                });
+              } else {
+                await handleJoinQueue(userId);
+              }
+              break;
+            }
+
+            case 'webrtc-offer':
+            case 'webrtc-answer':
+            case 'webrtc-ice':
+            case 'chat-message': {
+              if (!state.roomId || !state.partnerId) break;
+              if (!msg.roomId || msg.roomId !== state.roomId) break;
+
+              const partnerState = sessions.get(state.partnerId);
+              if (!partnerState || !partnerState.ws || partnerState.roomId !== state.roomId) break;
+
+              if (msg.type === 'chat-message') {
+                const text = String(msg.text || '').trim().slice(0, 500);
+                if (!text) break;
+                sendJson(partnerState.ws, {
+                  type: 'chat-message',
+                  roomId: state.roomId,
+                  text,
+                  sentAt: Date.now()
+                });
+              } else {
+                sendJson(partnerState.ws, {
+                  type: msg.type,
+                  roomId: state.roomId,
+                  payload: msg.payload
+                });
+              }
+              break;
+            }
+
+            case 'ping': {
+              sendJson(ws, { type: 'pong' });
+              break;
+            }
+
+            default:
+              break;
+          }
+        } catch {
+          sendJson(ws, { type: 'error', code: 'SERVER_ERROR', message: 'Temporary server error.' });
+        }
+      });
+
+      ws.on('close', () => {
+        if (state.ws === ws) {
+          state.ws = null;
+          clearSearchTimer(state);
+          removeFromQueue(userId);
+          if (state.roomId) {
+            endActiveRoom(userId, 'disconnected').catch(() => {});
+          }
+        }
+      });
+    } catch {
+      ws.close(1011, 'Internal server error');
+    }
   });
 
   wss.on('close', () => {

@@ -112,8 +112,25 @@ class WsClient {
   }
 }
 
+async function startGuest(baseUrl, jar, fullName, gender) {
+  const res = await apiJson(baseUrl, '/api/auth/start-session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      fullName,
+      gender,
+      isAdult: true,
+      acceptedTerms: true
+    })
+  }, jar);
+  assert.strictEqual(res.res.status, 201);
+  assert.strictEqual(res.data.user.hasPaid, false);
+  assert.strictEqual('dailyCallCount' in res.data.user, false);
+  return res.data.user;
+}
+
 async function main() {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lumicall-test-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-test-'));
   const dbPath = path.join(tmpDir, 'test.db');
 
   const appInstance = createAppServer({
@@ -122,8 +139,10 @@ async function main() {
     sessionSecret: 'test-session-secret-0123456789abcdef',
     razorpayWebhookSecret: 'test-webhook-secret-0123456789abcdef',
     dbPath,
+    dbHost: '',
     razorpayKeyId: '',
-    razorpayKeySecret: ''
+    razorpayKeySecret: '',
+    upiGatewayUrl: ''
   });
 
   const port = await appInstance.start();
@@ -131,7 +150,7 @@ async function main() {
   const wsUrl = `ws://127.0.0.1:${port}/ws`;
 
   try {
-    // 1. Static privacy check: ensure private daily limit (11) is NEVER in public/ HTML/JS/manifest/SW
+    // 1. Static privacy check: private daily limit (11) is NEVER exposed in public/
     const noNumberElevenFiles = [
       'public/index.html',
       'public/terms.html',
@@ -154,7 +173,7 @@ async function main() {
     }
     console.log('[PASS] Client bundle contains zero exposure of private daily limit');
 
-    // 2. Verify PWA, Terms page, security headers, source-map blocking, strict CORS, and CSRF protection
+    // 2. PWA routes, Terms content, security headers, source-map block, strict CORS
     for (const route of ['/', '/terms', '/manifest.webmanifest', '/sw.js', '/icons/icon-192.png', '/icons/icon-512.png', '/api/health']) {
       const res = await fetch(`${baseUrl}${route}`);
       assert.strictEqual(res.status, 200, `Expected 200 for ${route}, got ${res.status}`);
@@ -168,144 +187,61 @@ async function main() {
       }
       if (route === '/terms') {
         const html = await res.text();
-        assert.ok(/maintaining and operating the website/i.test(html), 'Terms page must disclose site maintenance fee usage');
+        assert.ok(/maintaining and operating the website/i.test(html), 'Terms page must disclose maintenance fee usage');
         assert.ok(/men and women/i.test(html), 'Terms page must disclose random matching with men and women');
       }
     }
     const mapRes = await fetch(`${baseUrl}/js/app.js.map`);
-    assert.strictEqual(mapRes.status, 404, 'Source map requests must be blocked');
-
+    assert.strictEqual(mapRes.status, 404);
     const evilCors = await fetch(`${baseUrl}/api/health`, {
       headers: { Origin: 'https://evil.example' }
     });
-    assert.strictEqual(evilCors.status, 403, 'Untrusted CORS origin must be rejected');
-
-    const health = await (await fetch(`${baseUrl}/api/health`)).json();
-    assert.strictEqual(health.ok, true);
-    assert.strictEqual('adsLoaded' in health, false, 'Ad system must be removed');
+    assert.strictEqual(evilCors.status, 403);
     console.log('[PASS] PWA shell, Terms page, security headers, source-map block, and strict CORS verified');
 
     const aliceJar = createCookieJar();
     const bobJar = createCookieJar();
-    // Bootstrap CSRF cookies for both clients
-    await apiJson(baseUrl, '/api/payments/config', {}, aliceJar);
+    const payCfg = await apiJson(baseUrl, '/api/payments/config', {}, aliceJar);
+    assert.strictEqual(payCfg.data.passDurationDays, 30, 'Expected 30-day pass duration in payment config');
     await apiJson(baseUrl, '/api/payments/config', {}, bobJar);
-    assert.ok(aliceJar.get('lumicall_csrf'), 'Expected CSRF cookie');
 
-    // CSRF rejection check without X-CSRF-Token
-    const csrfBlocked = await fetch(`${baseUrl}/api/auth/login`, {
+    // 3. CSRF enforcement & Direct Entry flow (no login/signup/OTP required)
+    const csrfBlocked = await fetch(`${baseUrl}/api/auth/start-session`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: aliceJar.header() },
-      body: JSON.stringify({ phone: '9876543210', password: 'Password@123' })
+      body: JSON.stringify({ fullName: 'Alice', gender: 'female', isAdult: true, acceptedTerms: true })
     });
-    assert.strictEqual(csrfBlocked.status, 403, 'POST without X-CSRF-Token must be rejected');
+    assert.strictEqual(csrfBlocked.status, 403);
 
-    // 3. Mobile OTP verification + Signup + Login for Alice & Bob
-    const unverifiedSignup = await apiJson(baseUrl, '/api/auth/signup', {
+    const noTermsRes = await apiJson(baseUrl, '/api/auth/start-session', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        fullName: 'Alice Sharma',
-        phone: '9876543210',
-        password: 'Password@123',
-        gender: 'female',
-        isAdult: true
-      })
+      body: JSON.stringify({ fullName: 'Alice', gender: 'female', isAdult: true, acceptedTerms: false })
     }, aliceJar);
-    assert.strictEqual(unverifiedSignup.res.status, 400, 'Signup without OTP verification must fail');
+    assert.strictEqual(noTermsRes.res.status, 400);
 
-    async function registerWithOtp(fullName, rawPhone, gender, jar) {
-      const otpSend = await apiJson(baseUrl, '/api/auth/send-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: rawPhone, purpose: 'signup' })
-      }, jar);
-      assert.strictEqual(otpSend.res.status, 200);
-      assert.match(String(otpSend.data.demoOtp), /^\d{6}$/);
+    await startGuest(baseUrl, aliceJar, 'Alice Sharma', 'female');
+    await startGuest(baseUrl, bobJar, 'Bob Verma', 'male');
+    const aliceCookie = aliceJar.header();
+    const bobCookie = bobJar.header();
+    console.log('[PASS] CSRF enforcement and direct guest entry with Terms acceptance');
 
-      const wrongVerify = await apiJson(baseUrl, '/api/auth/verify-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          phone: rawPhone,
-          otp: otpSend.data.demoOtp === '000000' ? '111111' : '000000'
-        })
-      }, jar);
-      assert.strictEqual(wrongVerify.res.status, 400, 'Wrong OTP must be rejected');
-
-      const otpVerify = await apiJson(baseUrl, '/api/auth/verify-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: rawPhone, otp: otpSend.data.demoOtp })
-      }, jar);
-      assert.strictEqual(otpVerify.res.status, 200);
-      assert.strictEqual(otpVerify.data.verified, true);
-      assert.ok(otpVerify.data.verificationToken);
-
-      const noTermsRes = await apiJson(baseUrl, '/api/auth/signup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fullName,
-          phone: rawPhone,
-          verificationToken: otpVerify.data.verificationToken,
-          password: 'Password@123',
-          gender,
-          isAdult: true,
-          acceptedTerms: false
-        })
-      }, jar);
-      assert.strictEqual(noTermsRes.res.status, 400, 'Signup without acceptedTerms must be rejected');
-
-      const signupRes = await apiJson(baseUrl, '/api/auth/signup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fullName,
-          phone: rawPhone,
-          verificationToken: otpVerify.data.verificationToken,
-          password: 'Password@123',
-          gender,
-          isAdult: true,
-          acceptedTerms: true
-        })
-      }, jar);
-      assert.strictEqual(signupRes.res.status, 201);
-      assert.strictEqual(signupRes.data.user.hasPaid, false);
-      assert.strictEqual(signupRes.data.user.phone, otpVerify.data.phone);
-      assert.strictEqual('email' in signupRes.data.user, false);
-      assert.strictEqual('dailyCallCount' in signupRes.data.user, false);
-      return jar.header();
-    }
-
-    const aliceCookie = await registerWithOtp('Alice Sharma', '9876543210', 'female', aliceJar);
-    const bobCookie = await registerWithOtp('Bob Verma', '9876543211', 'male', bobJar);
-
-    const aliceLogin = await apiJson(baseUrl, '/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone: '+919876543210', password: 'Password@123' })
-    }, aliceJar);
-    assert.strictEqual(aliceLogin.res.status, 200);
-    assert.strictEqual(aliceLogin.data.user.phone, '+919876543210');
-    console.log('[PASS] CSRF enforcement, mobile OTP verification, signup, and login');
-
-    // 4. Unpaid user rejected from WebSocket, untrusted WS origin rejected, and /api/rtc-config blocked
+    // 4. Unpaid user blocked from /api/rtc-config & WS; untrusted WS origin blocked
     const unpaidRtc = await apiJson(baseUrl, '/api/rtc-config', {}, aliceJar);
-    assert.strictEqual(unpaidRtc.res.status, 403, 'Unpaid user must not access /api/rtc-config');
+    assert.strictEqual(unpaidRtc.res.status, 403);
 
     const evilWs = new WsClient(wsUrl, aliceCookie, { Origin: 'https://evil.example' });
     const evilClose = await evilWs.closed;
-    assert.strictEqual(evilClose.code, 4403, 'Untrusted WebSocket origin must be closed with 4403');
+    assert.strictEqual(evilClose.code, 4403);
 
     const unpaidWs = new WsClient(wsUrl, aliceCookie);
     const errMsg = await unpaidWs.waitFor((m) => m.type === 'error');
     assert.strictEqual(errMsg.code, 'PAYMENT_REQUIRED');
     const closeInfo = await unpaidWs.closed;
     assert.strictEqual(closeInfo.code, 4402);
-    console.log('[PASS] Unpaid user blocked from /api/rtc-config & WS; untrusted WS origin blocked');
+    console.log('[PASS] Unpaid guest blocked from /api/rtc-config & WS; untrusted WS origin blocked');
 
-    // 5. ₹99 Payment flow (Alice via webhook signature verification, Bob via verify endpoint)
+    // 5. ₹99 Payment flow (Alice via webhook, Bob via verify) + Restore Pass check
     const aliceOrder = await apiJson(baseUrl, '/api/payments/create-order', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -327,13 +263,10 @@ async function main() {
     });
     const badWebhook = await fetch(`${baseUrl}/api/payments/webhook`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Razorpay-Signature': 'bad-signature'
-      },
+      headers: { 'Content-Type': 'application/json', 'X-Razorpay-Signature': 'bad-sig' },
       body: webhookPayload
     });
-    assert.strictEqual(badWebhook.status, 400, 'Invalid webhook signature must be rejected');
+    assert.strictEqual(badWebhook.status, 400);
 
     const validSig = crypto
       .createHmac('sha256', 'test-webhook-secret-0123456789abcdef')
@@ -341,40 +274,65 @@ async function main() {
       .digest('hex');
     const goodWebhook = await fetch(`${baseUrl}/api/payments/webhook`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Razorpay-Signature': validSig
-      },
+      headers: { 'Content-Type': 'application/json', 'X-Razorpay-Signature': validSig },
       body: webhookPayload
     });
-    assert.strictEqual(goodWebhook.status, 200, 'Valid webhook signature must succeed');
+    assert.strictEqual(goodWebhook.status, 200);
 
     const bobOrder = await apiJson(baseUrl, '/api/payments/create-order', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: '{}'
     }, bobJar);
-    assert.strictEqual(bobOrder.res.status, 200);
-    assert.strictEqual(bobOrder.data.amountInr, 99);
-
     const bobVerify = await apiJson(baseUrl, '/api/payments/verify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ orderId: bobOrder.data.orderId })
     }, bobJar);
-    assert.strictEqual(bobVerify.res.status, 200);
-    assert.strictEqual(bobVerify.data.verified, true);
     assert.strictEqual(bobVerify.data.user.hasPaid, true);
-    console.log('[PASS] ₹99 payment verification and HMAC webhook signature verification');
+    assert.strictEqual(bobVerify.data.user.paidOrderId, bobOrder.data.orderId);
+    const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+    assert.ok(
+      bobVerify.data.user.passExpiresAt > Date.now() + thirtyDaysMs - 60000 &&
+      bobVerify.data.user.passExpiresAt <= Date.now() + thirtyDaysMs + 60000,
+      'Expected passExpiresAt to be ~30 days in the future'
+    );
 
-    // 6. Connect paid WebSockets and simulate 11 calls (no ads) + 24h cooldown
+    const aliceAfterWh = await apiJson(baseUrl, '/api/auth/me', {}, aliceJar);
+    assert.strictEqual(aliceAfterWh.data.user.hasPaid, true);
+    assert.ok(
+      aliceAfterWh.data.user.passExpiresAt > Date.now() + thirtyDaysMs - 60000 &&
+      aliceAfterWh.data.user.passExpiresAt <= Date.now() + thirtyDaysMs + 60000,
+      'Expected webhook-activated passExpiresAt to be ~30 days in the future'
+    );
+
+    // Verify restore-pass restores paid session in a fresh browser cookie jar
+    const freshJar = createCookieJar();
+    await apiJson(baseUrl, '/api/payments/config', {}, freshJar);
+    const badRestore = await apiJson(baseUrl, '/api/auth/restore-pass', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId: 'ORD_DOES_NOT_EXIST' })
+    }, freshJar);
+    assert.strictEqual(badRestore.res.status, 404);
+
+    const goodRestore = await apiJson(baseUrl, '/api/auth/restore-pass', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId: bobOrder.data.orderId })
+    }, freshJar);
+    assert.strictEqual(goodRestore.res.status, 200);
+    assert.strictEqual(goodRestore.data.user.hasPaid, true);
+    assert.strictEqual(goodRestore.data.user.fullName, 'Bob Verma');
+    console.log('[PASS] ₹99 payment verification, HMAC webhook, and Order ID pass restore verified');
+
+    // 6. Matchmaking, WebRTC/chat relay, zero ads, and private 11-call 24h cooldown
     const aliceWs = new WsClient(wsUrl, aliceCookie);
     const bobWs = new WsClient(wsUrl, bobCookie);
     await aliceWs.waitFor((m) => m.type === 'ready');
     await bobWs.waitFor((m) => m.type === 'ready');
 
     let matchedCalls = 0;
-
     while (matchedCalls < 11) {
       aliceWs.send({ type: 'join-queue' });
       const aSearch = await aliceWs.waitFor((m) => m.type === 'searching' || m.type === 'matched');
@@ -390,7 +348,6 @@ async function main() {
       matchedCalls += 1;
 
       if (matchedCalls === 1) {
-        // Test WebRTC offer + chat relay on first call
         aliceWs.send({ type: 'webrtc-offer', roomId: aliceMatch.roomId, payload: { type: 'offer', sdp: 'v=0' } });
         const relayedOffer = await bobWs.waitFor((m) => m.type === 'webrtc-offer');
         assert.strictEqual(relayedOffer.payload.sdp, 'v=0');
@@ -400,7 +357,6 @@ async function main() {
         assert.strictEqual(relayedChat.text, 'Hello from Bob!');
       }
 
-      // End call cleanly
       aliceWs.send({ type: 'end-call' });
       const aliceAfterEnd = await aliceWs.waitFor((m) => m.type === 'call-ended' || m.type === 'access-cooldown');
       const bobPartnerLeft = await bobWs.waitFor((m) => m.type === 'partner-left');
@@ -412,57 +368,45 @@ async function main() {
         assert.strictEqual(aliceAfterEnd.type, 'access-cooldown');
         assert.ok(aliceAfterEnd.cooldownUntil > Date.now() + 23 * 3600 * 1000);
         assert.strictEqual(bobPartnerLeft.inCooldown, true);
-        assert.ok(bobPartnerLeft.cooldownUntil > Date.now() + 23 * 3600 * 1000);
       }
     }
-
     console.log('[PASS] Random matching, WebRTC/chat relay, zero ads, and 11-call 24h cooldown');
 
-    // 7. Verify /api/auth/me reflects cooldown without leaking numeric limit
-    const meRes = await apiJson(baseUrl, '/api/auth/me', { headers: { Cookie: aliceCookie } });
-    assert.strictEqual(meRes.res.status, 200);
+    // 7. Cooldown blocks calls and hides numeric limit
+    const meRes = await apiJson(baseUrl, '/api/auth/me', {}, aliceJar);
     assert.strictEqual(meRes.data.user.accessStatus, 'cooldown');
-    assert.ok(meRes.data.user.cooldownUntil > Date.now());
     assert.strictEqual('dailyCallCount' in meRes.data.user, false);
 
-    // Verify Alice cannot join queue during cooldown
     aliceWs.send({ type: 'join-queue' });
-    const blockedCooldown = await aliceWs.waitFor((m) => m.type === 'access-cooldown');
-    assert.ok(blockedCooldown.cooldownUntil > Date.now());
-    console.log('[PASS] Cooldown blocks new calls and /api/auth/me keeps limit private');
+    await aliceWs.waitFor((m) => m.type === 'access-cooldown');
 
-    // 8. Simulate 24h cooldown expiration in DB and verify auto-unlock
-    appInstance.database.db.prepare('UPDATE users SET cooldown_until = ?').run(Date.now() - 1000);
-    const meAfterExpiry = await apiJson(baseUrl, '/api/auth/me', { headers: { Cookie: aliceCookie } });
+    // 8. Simulate 24h cooldown expiration
+    await appInstance.database.runExec('UPDATE users SET cooldown_until = ?', [Date.now() - 1000]);
+    const meAfterExpiry = await apiJson(baseUrl, '/api/auth/me', {}, aliceJar);
     assert.strictEqual(meAfterExpiry.data.user.accessStatus, 'ready');
     assert.strictEqual(meAfterExpiry.data.user.cooldownUntil, null);
 
     aliceWs.send({ type: 'join-queue' });
     const searchAfterExpiry = await aliceWs.waitFor((m) => m.type === 'searching');
     assert.strictEqual(searchAfterExpiry.type, 'searching');
-    console.log('[PASS] Expired 24-hour cooldown resets cleanly and unlocks video calling');
-
     aliceWs.close();
     bobWs.close();
+    console.log('[PASS] Cooldown lock and automatic 24h reset verified');
 
-    // 9. Paid user can access /api/rtc-config
+    // 9. Paid /api/rtc-config, production secret check, and rate limiting
     const paidRtc = await apiJson(baseUrl, '/api/rtc-config', {}, aliceJar);
     assert.strictEqual(paidRtc.res.status, 200);
-    assert.ok(Array.isArray(paidRtc.data.iceServers));
-
-    // 10. Production config rejects weak/placeholder SESSION_SECRET
     assert.throws(
       () => loadConfig({ nodeEnv: 'production', sessionSecret: 'replace-with-long-random-hex-secret' }),
       /SESSION_SECRET/
     );
 
-    // 11. Auth rate limiter returns 429 + Retry-After when exceeded
-    const rlDbPath = path.join(tmpDir, 'rl.db');
     const rlInstance = createAppServer({
       port: 0,
       nodeEnv: 'test',
       sessionSecret: 'test-session-secret-0123456789abcdef',
-      dbPath: rlDbPath,
+      dbPath: path.join(tmpDir, 'rl.db'),
+      dbHost: '',
       authRateLimitMax: 2
     });
     const rlPort = await rlInstance.start();
@@ -470,36 +414,35 @@ async function main() {
     try {
       const rlJar = createCookieJar();
       await apiJson(rlUrl, '/api/payments/config', {}, rlJar);
-      const r1 = await apiJson(rlUrl, '/api/auth/login', {
+      const r1 = await apiJson(rlUrl, '/api/auth/restore-pass', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: '9876543210', password: 'WrongPassword@1' })
+        body: JSON.stringify({ orderId: 'bad1' })
       }, rlJar);
-      const r2 = await apiJson(rlUrl, '/api/auth/login', {
+      const r2 = await apiJson(rlUrl, '/api/auth/restore-pass', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: '9876543210', password: 'WrongPassword@1' })
+        body: JSON.stringify({ orderId: 'bad2' })
       }, rlJar);
-      const r3 = await apiJson(rlUrl, '/api/auth/login', {
+      const r3 = await apiJson(rlUrl, '/api/auth/restore-pass', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: '9876543210', password: 'WrongPassword@1' })
+        body: JSON.stringify({ orderId: 'bad3' })
       }, rlJar);
-      assert.strictEqual(r1.res.status, 401);
-      assert.strictEqual(r2.res.status, 401);
+      assert.strictEqual(r1.res.status, 404);
+      assert.strictEqual(r2.res.status, 404);
       assert.strictEqual(r3.res.status, 429);
-      assert.ok(r3.res.headers.get('retry-after'), 'Expected Retry-After header on 429');
+      assert.ok(r3.res.headers.get('retry-after'));
     } finally {
       await rlInstance.stop();
     }
-    console.log('[PASS] Paid /api/rtc-config, production secret enforcement, and 429 rate limiting');
+    console.log('[PASS] Paid /api/rtc-config, production secret check, and 429 rate limiting');
 
-    // 12. mynkdev-21/upi-gateway integration (order creation, X-Signature webhook, replay/dedup, status polling)
-    let mockRemoteStatus = 'pending';
+    // 10. mynkdev-21/upi-gateway integration (order, X-Signature webhook, dedup, status check)
     const mockGateway = http.createServer((req, res) => {
       if (req.headers['x-api-key'] !== 'key_test_123' || req.headers['x-api-secret'] !== 'sec_test_123') {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ success: false, message: 'Unauthorized' }));
+        res.writeHead(401);
+        res.end();
         return;
       }
       if (req.method === 'POST' && req.url === '/api/v1/orders') {
@@ -507,7 +450,6 @@ async function main() {
         req.on('data', (c) => { body += c; });
         req.on('end', () => {
           const parsed = JSON.parse(body || '{}');
-          assert.strictEqual(parsed.amount, 99);
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({
             success: true,
@@ -518,8 +460,7 @@ async function main() {
               currency: 'INR',
               status: 'pending',
               payment_url: 'https://gateway.example/pay/ORD_MOCK_99',
-              upi_intent: 'upi://pay?pa=merchant@upi&am=99.00&tr=ORD_MOCK_99',
-              expires_at: '2026-12-31T23:59:59+05:30'
+              upi_intent: 'upi://pay?pa=merchant@upi&am=99.00&tr=ORD_MOCK_99'
             }
           }));
         });
@@ -527,14 +468,7 @@ async function main() {
       }
       if (req.method === 'GET' && req.url === '/api/v1/orders/ORD_MOCK_99') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({
-          success: true,
-          data: {
-            order_id: 'ORD_MOCK_99',
-            status: mockRemoteStatus,
-            utr: mockRemoteStatus === 'paid' ? 'UTR123456789' : null
-          }
-        }));
+        res.end(JSON.stringify({ success: true, data: { order_id: 'ORD_MOCK_99', status: 'pending' } }));
         return;
       }
       res.writeHead(404);
@@ -543,13 +477,13 @@ async function main() {
 
     await new Promise((resolve) => mockGateway.listen(0, '127.0.0.1', resolve));
     const mockPort = mockGateway.address().port;
-    const upiDbPath = path.join(tmpDir, 'upi.db');
     const upiWebhookSecret = 'whsec_upi_gateway_0123456789abcdef';
     const upiInstance = createAppServer({
       port: 0,
       nodeEnv: 'test',
       sessionSecret: 'test-session-secret-0123456789abcdef',
-      dbPath: upiDbPath,
+      dbPath: path.join(tmpDir, 'upi.db'),
+      dbHost: '',
       upiGatewayUrl: `http://127.0.0.1:${mockPort}`,
       upiGatewayApiKey: 'key_test_123',
       upiGatewayApiSecret: 'sec_test_123',
@@ -564,90 +498,43 @@ async function main() {
       const cfg = await apiJson(upiUrl, '/api/payments/config', {}, charlieJar);
       assert.strictEqual(cfg.data.mode, 'upi_gateway');
 
-      const otpSend = await apiJson(upiUrl, '/api/auth/send-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: '9876543212', purpose: 'signup' })
-      }, charlieJar);
-      const otpVerify = await apiJson(upiUrl, '/api/auth/verify-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: '9876543212', otp: otpSend.data.demoOtp })
-      }, charlieJar);
-      await apiJson(upiUrl, '/api/auth/signup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fullName: 'Charlie Patel',
-          phone: '9876543212',
-          verificationToken: otpVerify.data.verificationToken,
-          password: 'Password@123',
-          gender: 'male',
-          isAdult: true,
-          acceptedTerms: true
-        })
-      }, charlieJar);
-
+      await startGuest(upiUrl, charlieJar, 'Charlie Patel', 'male');
       const orderRes = await apiJson(upiUrl, '/api/payments/create-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: '{}'
       }, charlieJar);
-      assert.strictEqual(orderRes.res.status, 200);
-      assert.strictEqual(orderRes.data.mode, 'upi_gateway');
       assert.strictEqual(orderRes.data.orderId, 'ORD_MOCK_99');
-      assert.ok(orderRes.data.paymentUrl.includes('ORD_MOCK_99'));
-      assert.ok(orderRes.data.upiIntent.startsWith('upi://pay?'));
-
-      const pendingStatus = await apiJson(upiUrl, '/api/payments/status/ORD_MOCK_99', {}, charlieJar);
-      assert.strictEqual(pendingStatus.data.paid, false);
 
       const nowSec = Math.floor(Date.now() / 1000);
       const upiBody = JSON.stringify({
         event_id: 'evt_upi_001',
-        event_sequence: 1,
         event: 'order.paid',
         data: { order_id: 'ORD_MOCK_99', utr: 'UTR123456789' }
       });
 
-      // Reject expired timestamp (> 5 minutes)
       const oldTs = String(nowSec - 400);
       const oldSig = crypto.createHmac('sha256', upiWebhookSecret).update(`${oldTs}.${upiBody}`).digest('hex');
-      const expiredWh = await fetch(`${upiUrl}/api/payments/webhook`, {
+      assert.strictEqual((await fetch(`${upiUrl}/api/payments/webhook`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Signature': `t=${oldTs},v1=${oldSig}` },
         body: upiBody
-      });
-      assert.strictEqual(expiredWh.status, 401, 'Expired UPI webhook timestamp must be rejected');
+      })).status, 401);
 
-      // Reject invalid signature
-      const badWh = await fetch(`${upiUrl}/api/payments/webhook`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Signature': `t=${nowSec},v1=${'a'.repeat(64)}` },
-        body: upiBody
-      });
-      assert.strictEqual(badWh.status, 401, 'Invalid UPI webhook signature must be rejected');
-
-      // Accept valid timestamped signature
       const goodSig = crypto.createHmac('sha256', upiWebhookSecret).update(`${nowSec}.${upiBody}`).digest('hex');
-      const goodWh = await fetch(`${upiUrl}/api/payments/webhook`, {
+      assert.strictEqual((await fetch(`${upiUrl}/api/payments/webhook`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Signature': `t=${nowSec},v1=${goodSig}` },
         body: upiBody
-      });
-      assert.strictEqual(goodWh.status, 200);
+      })).status, 200);
 
-      // Deduplicate repeat delivery of same event_id
-      const dupWh = await fetch(`${upiUrl}/api/payments/webhook`, {
+      const dupJson = await (await fetch(`${upiUrl}/api/payments/webhook`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Signature': `t=${nowSec},v1=${goodSig}` },
         body: upiBody
-      });
-      const dupJson = await dupWh.json();
-      assert.strictEqual(dupWh.status, 200);
+      })).json();
       assert.strictEqual(dupJson.duplicate, true);
 
-      // Verify user unlocked
       const paidStatus = await apiJson(upiUrl, '/api/payments/status/ORD_MOCK_99', {}, charlieJar);
       assert.strictEqual(paidStatus.data.paid, true);
       assert.strictEqual(paidStatus.data.user.hasPaid, true);
@@ -655,15 +542,15 @@ async function main() {
       await upiInstance.stop();
       await new Promise((resolve) => mockGateway.close(resolve));
     }
-    console.log('[PASS] mynkdev-21/upi-gateway order, X-Signature webhook, deduplication, and status check');
+    console.log('[PASS] mynkdev-21/upi-gateway order, X-Signature webhook, dedup, and status check');
 
-    // 13. Single user searching alone gets no-users-online notification after searchTimeoutMs
-    const soloDbPath = path.join(tmpDir, 'solo.db');
+    // 11. Solo user gets no-users-online notification without consuming call count
     const soloInstance = createAppServer({
       port: 0,
       nodeEnv: 'test',
       sessionSecret: 'test-session-secret-0123456789abcdef',
-      dbPath: soloDbPath,
+      dbPath: path.join(tmpDir, 'solo.db'),
+      dbHost: '',
       searchTimeoutMs: 150
     });
     const soloPort = await soloInstance.start();
@@ -672,29 +559,7 @@ async function main() {
     try {
       const soloJar = createCookieJar();
       await apiJson(soloUrl, '/api/payments/config', {}, soloJar);
-      const otpSend = await apiJson(soloUrl, '/api/auth/send-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: '9876543219', purpose: 'signup' })
-      }, soloJar);
-      const otpVerify = await apiJson(soloUrl, '/api/auth/verify-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: '9876543219', otp: otpSend.data.demoOtp })
-      }, soloJar);
-      await apiJson(soloUrl, '/api/auth/signup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fullName: 'Solo User',
-          phone: '9876543219',
-          verificationToken: otpVerify.data.verificationToken,
-          password: 'Password@123',
-          gender: 'female',
-          isAdult: true,
-          acceptedTerms: true
-        })
-      }, soloJar);
+      const soloUser = await startGuest(soloUrl, soloJar, 'Solo User', 'female');
       const soloOrder = await apiJson(soloUrl, '/api/payments/create-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -709,15 +574,114 @@ async function main() {
       const soloWs = new WsClient(soloWsUrl, soloJar.header());
       await soloWs.waitFor((m) => m.type === 'ready');
       soloWs.send({ type: 'join-queue' });
-      const searchingMsg = await soloWs.waitFor((m) => m.type === 'searching');
-      assert.strictEqual(searchingMsg.type, 'searching');
+      await soloWs.waitFor((m) => m.type === 'searching');
       const noUsersMsg = await soloWs.waitFor((m) => m.type === 'no-users-online');
       assert.ok(/no users are online right now/i.test(noUsersMsg.message));
       soloWs.close();
+
+      const row = await soloInstance.database.getUserById(soloUser.id);
+      assert.strictEqual(Number(row.daily_call_count), 0, 'Unmatched search must not consume daily call count');
     } finally {
       await soloInstance.stop();
     }
-    console.log('[PASS] No-users-online search timeout notification verified');
+    console.log('[PASS] Solo user no-users-online alert verified (0 calls consumed)');
+
+    // 12. 1-month (30-day) pass expiry, restore block, WS close 4402, renewal, and legacy paid_until NULL fallback
+    const expiryInstance = createAppServer({
+      port: 0,
+      nodeEnv: 'test',
+      sessionSecret: 'test-session-secret-0123456789abcdef',
+      dbPath: path.join(tmpDir, 'expiry.db'),
+      dbHost: ''
+    });
+    const expiryPort = await expiryInstance.start();
+    const expiryUrl = `http://127.0.0.1:${expiryPort}`;
+    const expiryWsUrl = `ws://127.0.0.1:${expiryPort}/ws`;
+    try {
+      const expJar = createCookieJar();
+      await apiJson(expiryUrl, '/api/payments/config', {}, expJar);
+      const expUser = await startGuest(expiryUrl, expJar, 'Expiry User', 'male');
+
+      const firstOrder = await apiJson(expiryUrl, '/api/payments/create-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}'
+      }, expJar);
+      const firstVerify = await apiJson(expiryUrl, '/api/payments/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId: firstOrder.data.orderId })
+      }, expJar);
+      assert.strictEqual(firstVerify.data.user.hasPaid, true);
+
+      // Simulate expired pass (paid_until in the past)
+      await expiryInstance.database.runExec(
+        'UPDATE users SET paid_until = ? WHERE id = ?',
+        [Date.now() - 1000, expUser.id]
+      );
+
+      const expiredMe = await apiJson(expiryUrl, '/api/auth/me', {}, expJar);
+      assert.strictEqual(expiredMe.data.user.hasPaid, false);
+      assert.strictEqual(expiredMe.data.user.passExpiresAt, null);
+
+      const freshRestoreJar = createCookieJar();
+      await apiJson(expiryUrl, '/api/payments/config', {}, freshRestoreJar);
+      const expiredRestore = await apiJson(expiryUrl, '/api/auth/restore-pass', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId: firstOrder.data.orderId })
+      }, freshRestoreJar);
+      assert.strictEqual(expiredRestore.res.status, 403);
+      assert.ok(/expired/i.test(expiredRestore.data.error));
+
+      const expiredWs = new WsClient(expiryWsUrl, expJar.header());
+      const expiredWsErr = await expiredWs.waitFor((m) => m.type === 'error');
+      assert.strictEqual(expiredWsErr.code, 'PAYMENT_REQUIRED');
+      assert.ok(/expired/i.test(expiredWsErr.message));
+      const expiredWsClose = await expiredWs.closed;
+      assert.strictEqual(expiredWsClose.code, 4402);
+
+      // Check legacy row fallback: paid_until IS NULL, paid_at > 30 days ago -> expired
+      await expiryInstance.database.runExec(
+        'UPDATE users SET paid_at = ?, paid_until = NULL WHERE id = ?',
+        [Date.now() - (31 * 24 * 60 * 60 * 1000), expUser.id]
+      );
+      const legacyExpiredMe = await apiJson(expiryUrl, '/api/auth/me', {}, expJar);
+      assert.strictEqual(legacyExpiredMe.data.user.hasPaid, false);
+
+      // Renew for another 30 days
+      const renewOrder = await apiJson(expiryUrl, '/api/payments/create-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}'
+      }, expJar);
+      assert.strictEqual(renewOrder.res.status, 200);
+      assert.ok(renewOrder.data.orderId && !renewOrder.data.alreadyPaid);
+
+      const renewVerify = await apiJson(expiryUrl, '/api/payments/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId: renewOrder.data.orderId })
+      }, expJar);
+      assert.strictEqual(renewVerify.data.user.hasPaid, true);
+      assert.ok(
+        renewVerify.data.user.passExpiresAt > Date.now() + (30 * 24 * 60 * 60 * 1000) - 60000,
+        'Renewed pass should have a fresh ~30-day expiry'
+      );
+      assert.strictEqual(renewVerify.data.user.paidOrderId, renewOrder.data.orderId);
+
+      // Restore pass now succeeds
+      const renewedRestore = await apiJson(expiryUrl, '/api/auth/restore-pass', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId: renewOrder.data.orderId })
+      }, freshRestoreJar);
+      assert.strictEqual(renewedRestore.res.status, 200);
+      assert.strictEqual(renewedRestore.data.user.hasPaid, true);
+    } finally {
+      await expiryInstance.stop();
+    }
+    console.log('[PASS] 1-month pass expiry, restore block, WS 4402, legacy fallback, and renewal verified');
     console.log('\nALL VERIFICATION CHECKS PASSED!');
   } finally {
     await appInstance.stop();

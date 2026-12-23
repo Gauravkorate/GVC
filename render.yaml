@@ -21,6 +21,8 @@ services:
         value: "20000"
       - key: PAYMENT_AMOUNT_INR
         value: "99"
+      - key: PASS_DURATION_DAYS
+        value: "30"
       - key: APP_BASE_URL
         sync: false
       - key: UPI_GATEWAY_URL
@@ -31,11 +33,15 @@ services:
         sync: false
       - key: UPI_GATEWAY_WEBHOOK_SECRET
         sync: false
-      - key: TWILIO_ACCOUNT_SID
+      - key: DB_HOST
         sync: false
-      - key: TWILIO_AUTH_TOKEN
+      - key: DB_PORT
+        value: "4000"
+      - key: DB_DATABASE
+        value: gvc_app
+      - key: DB_USERNAME
         sync: false
-      - key: TWILIO_FROM_NUMBER
+      - key: DB_PASSWORD
         sync: false
       - key: TURN_URL
         sync: false

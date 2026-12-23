@@ -107,7 +107,8 @@ function createAppServer(configOverrides = {}) {
     wss,
     config,
     database,
-    start() {
+    async start() {
+      await database.init();
       return new Promise((resolve) => {
         server.listen(config.port, '0.0.0.0', () => {
           const addr = server.address();
@@ -120,8 +121,7 @@ function createAppServer(configOverrides = {}) {
         wss.clients.forEach((client) => client.terminate());
         wss.close(() => {
           server.close(() => {
-            database.close();
-            resolve();
+            Promise.resolve(database.close()).then(resolve, resolve);
           });
         });
       });
@@ -132,7 +132,11 @@ function createAppServer(configOverrides = {}) {
 if (require.main === module) {
   const instance = createAppServer();
   instance.start().then((port) => {
-    console.log(`GirlVcallAI PWA server running at http://localhost:${port}`);
+    const dbKind = instance.database.isMysql ? 'MySQL/TiDB Cloud' : 'local SQLite';
+    console.log(`GirlVcallAI PWA server running at http://localhost:${port} (${dbKind})`);
+  }).catch((err) => {
+    console.error('Failed to start GirlVcallAI server:', err?.message || err);
+    process.exit(1);
   });
 }
 
