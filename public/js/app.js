@@ -527,11 +527,20 @@
   els.upiCheckStatusBtn.addEventListener('click', () => checkUpiOrderStatus(true));
 
   els.payNowBtn.addEventListener('click', async () => {
+    const retryMsg =
+      'Payment is waking up — please tap the button again until it opens. / पेमेंट चालू हो रहा है — कृपया खुलने तक बटन दोबारा दबाएं।';
     els.payError.hidden = true;
     els.payNowBtn.disabled = true;
 
+    const slowTimer = setTimeout(() => {
+      els.payError.textContent = retryMsg;
+      els.payError.hidden = false;
+    }, 4000);
+
     try {
       const order = await postJson('/api/payments/create-order', {});
+      clearTimeout(slowTimer);
+      els.payError.hidden = true;
       if (order.alreadyPaid && order.user) {
         routeUser(order.user);
         return;
@@ -571,10 +580,12 @@
         pendingDemoOrderId = order.orderId;
         els.demoCheckoutDialog.showModal();
       }
-    } catch (err) {
-      els.payError.textContent = err.message;
+    } catch {
+      clearTimeout(slowTimer);
+      els.payError.textContent = retryMsg;
       els.payError.hidden = false;
     } finally {
+      clearTimeout(slowTimer);
       els.payNowBtn.disabled = false;
     }
   });
